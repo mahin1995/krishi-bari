@@ -16,6 +16,7 @@ Next.js (App Router, TypeScript) storefront + admin panel on Neon PostgreSQL.
 npm run db:migrate   # apply db/schema.sql (idempotent)
 npm run db:seed      # upsert data/*.json into the DB (idempotent; never overwrites stock)
 npm run db:check     # connection, server time, existing / missing tables
+npm run admin:dummy     # dummy login: admin@krishibari.local / admin12345 (random password on Neon)
 npm run admin:create -- admin@example.com 'a-long-password'
 npm run db:export    # DB -> data/products/*.json backup
 npm run test:db      # business-rule tests — LOCAL database only, it truncates orders

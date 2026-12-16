@@ -12,7 +12,8 @@
     "db:seed": "tsx scripts/seed-products.ts",
     "db:export": "tsx scripts/export-products.ts",
     "admin:create": "tsx scripts/create-admin.ts",
-    "test:db": "tsx --conditions=react-server scripts/test-business-logic.ts"
+    "test:db": "tsx --conditions=react-server scripts/test-business-logic.ts",
+    "admin:dummy": "tsx scripts/create-dummy-admin.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
