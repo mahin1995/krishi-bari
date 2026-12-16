@@ -23,7 +23,7 @@ function loginSetupError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: string }).code;
   if (message.includes('DATABASE_URL is not set')) {
-    return 'Server setup: DATABASE_URL is not set for this deployment. Add it in Vercel → Settings → Environment Variables (Production), then redeploy.';
+    return 'Server setup: no database URL found for this deployment (looked for DATABASE_URL, *_DATABASE_URL, POSTGRES_URL). Add one in Vercel → Settings → Environment Variables (Production), then redeploy.';
   }
   if (code === '42P01') return 'Server setup: the admin_users table does not exist in this database. Run db/schema.sql on it, then create the admin.';
   if (code === '28P01' || code === '28000') return 'Server setup: the database rejected the user/password in DATABASE_URL.';

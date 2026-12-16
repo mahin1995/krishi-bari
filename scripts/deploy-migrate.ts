@@ -10,7 +10,7 @@
 import './_env';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { closeDb, withTransaction, type Queryable } from '@/lib/db';
+import { closeDb, findDatabaseUrl, withTransaction, type Queryable } from '@/lib/db';
 import { readCategoriesFromJson, readDeliveryZonesFromJson, readProductsFromJson } from '@/lib/product-json';
 import { upsertCatalog } from '@/lib/product-repo';
 
@@ -33,7 +33,7 @@ const migrations: Migration[] = [
 ].sort((a, b) => a.name.localeCompare(b.name));
 
 async function main() {
-  if (!process.env.DATABASE_URL) {
+  if (!findDatabaseUrl()) {
     console.log('ℹ deploy-migrate: DATABASE_URL not set, skipping database migrations');
     return;
   }
