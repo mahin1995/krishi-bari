@@ -1,93 +1,113 @@
 import { addExpenseAction, deleteExpenseAction, deleteExpenseCategoryAction, saveExpenseCategoryAction } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
-import { tk } from '@/lib/admin/format';
+import { ClosedMonthNote, MonthPicker } from '@/components/admin/MonthPicker';
+import { DeletedNote, ShowDeletedToggle, SoftDeleteForm } from '@/components/admin/SoftDelete';
+import { monthLabel, pct, tk } from '@/lib/admin/format';
+import { MANAGEMENT } from '@/lib/auth/roles';
+import { requireRole } from '@/lib/auth/session';
 import { listExpenseCategories, listExpenses } from '@/lib/services/catalog-admin';
+import { currentMonth, monthBounds } from '@/lib/services/month-lock';
+import { getMonthClosing } from '@/lib/services/months';
 import { dhakaToday } from '@/lib/services/reports';
 
-const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+export const metadata = { title: 'অন্যান্য খরচ' };
 
-export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
+export default async function ExpensesPage({ searchParams }: { searchParams: Promise<{ month?: string; deleted?: string }> }) {
+  await requireRole(MANAGEMENT);
   const sp = await searchParams;
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? '') ? sp.month! : currentMonth();
+  const showDeleted = sp.deleted === '1';
+  const { from, to } = monthBounds(month);
   const today = dhakaToday();
-  const from = isDate(sp.from) ? sp.from! : today.slice(0, 8) + '01';
-  const to = isDate(sp.to) ? sp.to! : today;
-  const [categories, expenses] = await Promise.all([listExpenseCategories(), listExpenses(from, to)]);
-  const total = expenses.reduce((s, e) => s + e.amount, 0);
+  const [categories, expenses, closing] = await Promise.all([listExpenseCategories(), listExpenses(from, to, showDeleted), getMonthClosing(month)]);
+  const live = expenses.filter((e) => !e.deleted);
+  const total = live.reduce((s, e) => s + e.amount, 0);
+  const byCategory = [...live.reduce((m, e) => m.set(e.category, (m.get(e.category) ?? 0) + e.amount), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
 
   return (
     <>
-      <h1>Expenses</h1>
+      <h1>অন্যান্য খরচ</h1>
+      <p className="muted">ব্যবসা চালানোর খরচ যা কোনো নির্দিষ্ট পণ্যের নয়: ভাড়া, বেতন, বিজ্ঞাপন, কুরিয়ার ইত্যাদি। উৎপাদনের খরচ (স্পন, শ্রমিক…) &quot;নিজস্ব উৎপাদন&quot; পাতায় লিখুন।</p>
+      <MonthPicker month={month} />
+      <ClosedMonthNote closed={closing.closed} />
       <div className="grid-2">
-        <ActionForm action={addExpenseAction} className="card" resetOnSuccess>
-          <h2>Add expense</h2>
-          {categories.length === 0 ? <p className="muted">Create an expense category first.</p> : (
-            <div className="form-grid">
-              <label>Category
-                <select name="categoryId" required defaultValue="">
-                  <option value="" disabled>Choose…</option>
-                  {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
-              <label>Amount (৳)<input name="amount" type="number" min={0.01} step="0.01" required /></label>
-              <label>Date<input name="date" type="date" required defaultValue={today} /></label>
-              <label>Note<input name="note" maxLength={500} /></label>
-            </div>
-          )}
-          <div className="form-actions"><SubmitButton>Add expense</SubmitButton></div>
-        </ActionForm>
-
-        <section className="card">
-          <h2>Expense categories</h2>
-          <ActionForm action={saveExpenseCategoryAction} className="inline-form" resetOnSuccess>
-            <input name="name" required maxLength={100} placeholder="e.g. Rent, Ads, Packaging" style={{ width: 220 }} />
-            <SubmitButton className="btn small">Add</SubmitButton>
+        {!closing.closed && (
+          <ActionForm action={addExpenseAction} className="card" resetOnSuccess>
+            <h2>খরচ যোগ করুন</h2>
+            {categories.length === 0 ? <p className="muted">আগে একটি খাত তৈরি করুন।</p> : (
+              <div className="form-grid">
+                <label>খাত
+                  <select name="categoryId" required defaultValue="">
+                    <option value="" disabled>বেছে নিন…</option>
+                    {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </label>
+                <label>টাকা (৳)<input name="amount" type="number" min={0.01} step="0.01" required /></label>
+                <label>তারিখ<input name="date" type="date" required defaultValue={today >= from && today <= to ? today : from} min={from} max={to} /></label>
+                <label>নোট<input name="note" maxLength={500} /></label>
+              </div>
+            )}
+            <div className="form-actions"><SubmitButton>খরচ যোগ করুন</SubmitButton></div>
           </ActionForm>
-          <ul>
-            {categories.map((c) => (
-              <li key={c.id} style={{ marginTop: 8 }}>
-                <ActionForm action={saveExpenseCategoryAction} className="inline-form">
-                  <input type="hidden" name="id" value={c.id} />
-                  <input name="name" required maxLength={100} defaultValue={c.name} style={{ width: 180 }} aria-label="Category name" />
-                  <SubmitButton className="btn small">Rename</SubmitButton>
-                  <span className="muted">{c.used} expense(s)</span>
-                </ActionForm>
-                {c.used === 0 && (
-                  <ActionForm action={deleteExpenseCategoryAction} className="inline-form" confirm={`Delete ${c.name}?`}>
-                    <input type="hidden" name="id" value={c.id} />
-                    <SubmitButton className="btn small danger">Delete</SubmitButton>
-                  </ActionForm>
-                )}
-              </li>
-            ))}
-          </ul>
+        )}
+        <section className="card">
+          <h2>{monthLabel(month)}: খাত অনুযায়ী</h2>
+          <table>
+            <tbody>
+              {byCategory.length === 0 && <tr><td className="muted">এই মাসে কোনো খরচ নেই।</td></tr>}
+              {byCategory.map(([name, amount]) => (
+                <tr key={name}><td>{name}</td><td className="num">{tk(amount)}</td><td className="num">{pct(total ? (amount / total) * 100 : null)}</td></tr>
+              ))}
+              <tr className="total"><td>মোট</td><td className="num">{tk(total)}</td><td></td></tr>
+            </tbody>
+          </table>
         </section>
       </div>
 
-      <form className="toolbar" method="get">
-        <label>From <input type="date" name="from" defaultValue={from} /></label>
-        <label>To <input type="date" name="to" defaultValue={to} /></label>
-        <button className="btn" type="submit">Filter</button>
-        <span className="muted">Total: <strong>{tk(total)}</strong></span>
-      </form>
+      <div className="page-head">
+        <h2 style={{ margin: 0 }}>{monthLabel(month)}: সব খরচ</h2>
+        <ShowDeletedToggle showing={showDeleted} href={(d) => `/admin/expenses?month=${month}${d ? '&deleted=1' : ''}`} />
+      </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Date</th><th>Category</th><th className="num">Amount</th><th>Note</th><th></th></tr></thead>
+          <thead><tr><th>তারিখ</th><th>খাত</th><th className="num">টাকা</th><th>নোট</th><th>লিখেছেন</th><th></th></tr></thead>
           <tbody>
-            {expenses.length === 0 && <tr><td colSpan={5} className="muted">No expenses in this range.</td></tr>}
+            {expenses.length === 0 && <tr><td colSpan={6} className="muted">এই মাসে কোনো খরচ নেই।</td></tr>}
             {expenses.map((e) => (
-              <tr key={e.id}>
-                <td>{e.date}</td><td>{e.category}</td><td className="num">{tk(e.amount)}</td><td className="wrap">{e.note}</td>
-                <td>
-                  <ActionForm action={deleteExpenseAction} confirm="Delete this expense?">
-                    <input type="hidden" name="id" value={e.id} />
-                    <SubmitButton className="btn small danger">Delete</SubmitButton>
-                  </ActionForm>
-                </td>
+              <tr key={e.id} className={e.deleted ? 'deleted' : undefined}>
+                <td>{e.date}</td><td>{e.category}</td><td className="num">{tk(e.amount)}</td><td className="wrap">{e.note}</td><td>{e.createdBy}</td>
+                <td>{e.deleted ? <DeletedNote reason={e.deleteReason} by={e.deletedBy} /> : !closing.closed && <SoftDeleteForm action={deleteExpenseAction} id={e.id} />}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      <section className="card">
+        <h2>খরচের খাত</h2>
+        <ActionForm action={saveExpenseCategoryAction} className="inline-form" resetOnSuccess>
+          <input name="name" required maxLength={100} placeholder="যেমন: গুদাম ভাড়া" style={{ width: 220 }} aria-label="নতুন খাতের নাম" />
+          <SubmitButton className="btn small">যোগ করুন</SubmitButton>
+        </ActionForm>
+        <ul>
+          {categories.map((c) => (
+            <li key={c.id} style={{ marginTop: 8 }}>
+              <ActionForm action={saveExpenseCategoryAction} className="inline-form">
+                <input type="hidden" name="id" value={c.id} />
+                <input name="name" required maxLength={100} defaultValue={c.name} style={{ width: 200 }} aria-label="খাতের নাম" />
+                <SubmitButton className="btn small">নাম বদলান</SubmitButton>
+                <span className="muted">{c.used}টি খরচ</span>
+              </ActionForm>
+              {c.used === 0 && (
+                <ActionForm action={deleteExpenseCategoryAction} className="inline-form" confirm={`${c.name} মুছে ফেলবেন?`}>
+                  <input type="hidden" name="id" value={c.id} />
+                  <SubmitButton className="btn small danger">মুছুন</SubmitButton>
+                </ActionForm>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
     </>
   );
 }

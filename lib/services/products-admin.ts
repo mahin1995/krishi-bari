@@ -68,7 +68,7 @@ export async function createProduct(d: ProductForm, files: File[], opening: { qt
       );
       if (opening.qty > 0) {
         await tx.query(
-          `INSERT INTO stock_movements (product_id, type, qty, ref_type, note) VALUES ($1, 'ADJUST', $2, 'OPENING', 'Opening stock')`,
+          `INSERT INTO stock_movements (product_id, type, qty, ref_type, note) VALUES ($1, 'ADJUST', $2, 'OPENING', 'শুরুর স্টক')`,
           [row.id, opening.qty],
         );
       }

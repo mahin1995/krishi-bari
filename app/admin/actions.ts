@@ -174,7 +174,7 @@ export async function saveVendorAction(_prev: ActionState, fd: FormData): Promis
     }).parse({ name: str(fd, 'name'), phone: str(fd, 'phone') ?? null, address: str(fd, 'address') ?? null, note: str(fd, 'note') ?? null });
     await catalog.saveVendor(optionalId(fd), d);
     revalidatePath('/admin/vendors');
-    return 'বিক্রেতা সংরক্ষণ হয়েছে';
+    return 'সরবরাহকারী সংরক্ষণ হয়েছে';
   });
 }
 
@@ -182,7 +182,7 @@ export async function deleteVendorAction(_prev: ActionState, fd: FormData): Prom
   return adminAction(async () => {
     await catalog.deleteVendor(idFrom(fd));
     revalidatePath('/admin/vendors');
-    return 'বিক্রেতা মুছে ফেলা হয়েছে';
+    return 'সরবরাহকারী মুছে ফেলা হয়েছে';
   });
 }
 

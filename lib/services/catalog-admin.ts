@@ -52,7 +52,7 @@ export async function saveVendor(id: number | null, d: { name: string; phone: st
     await db.query('INSERT INTO vendors (name, phone, address, note) VALUES ($1,$2,$3,$4)', values);
   } else {
     const rows = await db.query('UPDATE vendors SET name=$2, phone=$3, address=$4, note=$5 WHERE id=$1 RETURNING id', [id, ...values]);
-    if (!rows.length) throw new UserFacingError('বিক্রেতা পাওয়া যায়নি');
+    if (!rows.length) throw new UserFacingError('সরবরাহকারী পাওয়া যায়নি');
   }
 }
 
