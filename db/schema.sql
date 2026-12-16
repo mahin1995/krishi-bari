@@ -151,3 +151,9 @@ CREATE TABLE IF NOT EXISTS comments (
   comment     TEXT NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Which one-time migrations (db/migrations, catalog seed) have run. See scripts/deploy-migrate.ts.
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  name        TEXT PRIMARY KEY,
+  applied_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

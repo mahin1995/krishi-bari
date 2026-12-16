@@ -24,3 +24,10 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const actual = await derive(password, Buffer.from(saltB64, 'base64'), { N: Number(n), r: Number(r), p: Number(p), keyLength: expected.length });
   return timingSafeEqual(actual, expected);
 }
+
+/** True when `stored` has the full scrypt$N$r$p$salt$hash shape written by hashPassword. */
+export function isPasswordHash(stored: string): boolean {
+  const parts = stored.split('$');
+  return parts.length === 6 && parts[0] === 'scrypt' && parts.slice(1, 4).every((n) => /^\d+$/.test(n))
+    && /^[A-Za-z0-9+/]{16,}={0,2}$/.test(parts[4]) && /^[A-Za-z0-9+/]{64,}={0,2}$/.test(parts[5]);
+}

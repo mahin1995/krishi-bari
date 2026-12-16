@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "tsx scripts/deploy-migrate.ts && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "tsx scripts/db-migrate.ts",
+    "db:migrate": "tsx scripts/deploy-migrate.ts",
     "db:check": "tsx scripts/db-check.ts",
     "db:seed": "tsx scripts/seed-products.ts",
     "db:export": "tsx scripts/export-products.ts",
@@ -32,8 +32,5 @@
     "@types/react-dom": "^19",
     "tsx": "^4.23.16",
     "typescript": "^5"
-  },
-  "engines": {
-    "node": "22.x"
   }
 }
