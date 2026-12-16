@@ -1,4 +1,5 @@
 import { saveZoneAction } from '@/app/admin/actions';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { MANAGEMENT } from '@/lib/auth/roles';
 import { requireRole } from '@/lib/auth/session';
@@ -26,7 +27,7 @@ export default async function ZonesPage() {
   const zones = await listZones();
   return (
     <>
-      <h1>ডেলিভারি এলাকা</h1>
+      <PageHeader icon="truck" title="ডেলিভারি এলাকা" subtitle="চেকআউটে কোন এলাকায় কত ডেলিভারি চার্জ, এখানে ঠিক করুন।" />
       <p className="muted">চেকআউটে ডেলিভারি চার্জ এখান থেকে আসে। আগের অর্ডারে অর্ডারের সময়ের চার্জই থাকে।</p>
       {zones.map((z) => (
         <ActionForm key={z.id} action={saveZoneAction} className="card">

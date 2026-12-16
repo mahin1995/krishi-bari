@@ -1,4 +1,5 @@
 import { changeOwnPasswordAction } from '@/app/admin/actions';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { ROLE_HELP, ROLE_LABELS } from '@/lib/auth/roles';
 import { requireAdmin } from '@/lib/auth/session';
@@ -9,7 +10,7 @@ export default async function AccountPage() {
   const me = await requireAdmin();
   return (
     <>
-      <h1>আমার অ্যাকাউন্ট</h1>
+      <PageHeader icon="user" title="আমার অ্যাকাউন্ট" subtitle="আপনার তথ্য ও পাসওয়ার্ড।" />
       <section className="card">
         <p><strong>{me.name || '—'}</strong> · {me.email}</p>
         <p>ভূমিকা: <strong>{ROLE_LABELS[me.role]}</strong> — {ROLE_HELP[me.role]}</p>

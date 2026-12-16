@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { notFound } from 'next/navigation';
 import { changeOrderStatusAction } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
@@ -20,10 +21,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   return (
     <>
-      <div className="page-head">
-        <h1>অর্ডার #{order.id} <span className={`badge ${order.status}`}>{ORDER_STATUS_LABELS[order.status]}</span></h1>
-        <Link href="/admin/orders">← সব অর্ডার</Link>
-      </div>
+      <PageHeader icon="orders" title={<>অর্ডার #{order.id} <span className={`badge ${order.status}`}>{ORDER_STATUS_LABELS[order.status]}</span></>} subtitle={dateTime(order.createdAt)}>
+        <Link className="btn ghost" href="/admin/orders">← সব অর্ডার</Link>
+      </PageHeader>
       <div className="grid-2">
         <section className="card">
           <h2>ক্রেতা</h2>

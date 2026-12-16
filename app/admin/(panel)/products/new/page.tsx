@@ -1,4 +1,5 @@
 import { createProductAction } from '@/app/admin/actions';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { MANAGEMENT } from '@/lib/auth/roles';
 import { requireRole } from '@/lib/auth/session';
@@ -12,7 +13,7 @@ export default async function NewProductPage() {
   const categories = await listCategories();
   return (
     <>
-      <h1>নতুন পণ্য</h1>
+      <PageHeader icon="products" title="নতুন পণ্য" subtitle="নাম, দাম আর ছবি দিন। দোকানে সাথে সাথে দেখা যাবে।" />
       <ActionForm action={createProductAction} className="card">
         <ProductFields categories={categories} />
         <h2 style={{ marginTop: 18 }}>শুরুর স্টক (ঐচ্ছিক)</h2>

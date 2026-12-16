@@ -1,4 +1,5 @@
 import { deleteVendorAction, saveVendorAction } from '@/app/admin/actions';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { MANAGEMENT } from '@/lib/auth/roles';
 import { requireRole } from '@/lib/auth/session';
@@ -25,7 +26,7 @@ export default async function VendorsPage() {
   const vendors = await listVendors();
   return (
     <>
-      <h1>সরবরাহকারী (যার কাছ থেকে কেনেন)</h1>
+      <PageHeader icon="vendor" title="সরবরাহকারী" subtitle="যাঁদের কাছ থেকে মাল কেনেন তাঁদের তালিকা। ক্রয় লেখার আগে এখানে যোগ করুন।" />
       <ActionForm action={saveVendorAction} className="card" resetOnSuccess>
         <h2>নতুন সরবরাহকারী</h2>
         <VendorFields />

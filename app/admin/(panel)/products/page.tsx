@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { tk } from '@/lib/admin/format';
 import { MANAGEMENT } from '@/lib/auth/roles';
 import { requireRole } from '@/lib/auth/session';
@@ -11,7 +12,7 @@ export default async function ProductsPage() {
   const products = await listAdminProducts();
   return (
     <>
-      <div className="page-head"><h1>পণ্য</h1><Link className="btn primary" href="/admin/products/new">+ নতুন পণ্য</Link></div>
+      <PageHeader icon="products" title="পণ্য" subtitle="দোকানের সব পণ্য। নাম চাপলে দাম, ছবি আর বিবরণ বদলাতে পারবেন।"><Link className="btn primary" href="/admin/products/new">+ নতুন পণ্য</Link></PageHeader>
       <div className="table-wrap">
         <table>
           <thead><tr><th></th><th>নাম</th><th>ক্যাটাগরি</th><th className="num">দাম</th><th className="num">আগের দাম</th><th className="num">স্টক</th><th>অবস্থা</th></tr></thead>

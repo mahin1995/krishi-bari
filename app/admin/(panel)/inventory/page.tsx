@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { adjustStockAction } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { StockHelp } from '@/components/admin/StockHelp';
@@ -15,7 +16,7 @@ export default async function InventoryPage() {
   const stockValue = items.reduce((s, i) => s + i.stockValue, 0);
   return (
     <>
-      <h1>স্টক</h1>
+      <PageHeader icon="stock" title="স্টক" subtitle="কোন পণ্য কত আছে, গড় ক্রয়মূল্য আর লাভ কত। নাম চাপলে স্টকের ইতিহাস দেখবেন।" />
       <StockHelp />
       <p className="muted">স্টকে থাকা মালের মোট মূল্য (গড় ক্রয়মূল্যে): <strong>{tk(stockValue)}</strong>। হলুদ সারি = স্টক কম।</p>
       <div className="table-wrap">

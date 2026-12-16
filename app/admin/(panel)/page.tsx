@@ -1,8 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { AdminIcon, type AdminIconName } from '@/components/admin/AdminIcon';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { RevenueChart } from '@/components/admin/RevenueChart';
-import { pct, tk } from '@/lib/admin/format';
+import { monthLabel, pct, tk } from '@/lib/admin/format';
 import { requireAdmin } from '@/lib/auth/session';
+import { currentMonth } from '@/lib/services/month-lock';
+import { getMonthClosing } from '@/lib/services/months';
 import { dhakaToday, getDailySeries, getExpenseBreakdown, getInventory, getSummary, getTopProducts } from '@/lib/services/reports';
 
 export const metadata = { title: 'ড্যাশবোর্ড' };
@@ -30,36 +34,66 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     getSummary(from, to), getTopProducts(from, to), getDailySeries(from, to), getExpenseBreakdown(from, to), getInventory(),
   ]);
   const lowStock = inventory.filter((p) => p.active && p.lowStock);
+  const noCost = inventory.filter((p) => p.active && p.avgCostPrice === 0);
+  const [y, m] = currentMonth().split('-').map(Number);
+  const prevMonth = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+  const prevClosing = await getMonthClosing(prevMonth);
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Dhaka' }).format(new Date()));
+  const greeting = hour < 12 ? 'শুভ সকাল' : hour < 17 ? 'শুভ দুপুর' : 'শুভ সন্ধ্যা';
+
+  const attention: { icon: AdminIconName; text: string; href: string; tone: 'warn' | 'info' }[] = [];
+  if (summary.pendingOrders) attention.push({ icon: 'orders', text: `${summary.pendingOrders}টি অর্ডার নিশ্চিত করার অপেক্ষায়`, href: '/admin/orders?status=PENDING', tone: 'warn' });
+  if (lowStock.length) attention.push({ icon: 'stock', text: `${lowStock.length}টি পণ্যের স্টক কম: ${lowStock.slice(0, 3).map((p) => p.name).join(', ')}${lowStock.length > 3 ? '…' : ''}`, href: '/admin/inventory', tone: 'warn' });
+  if (noCost.length) attention.push({ icon: 'purchase', text: `${noCost.length}টি পণ্যের ক্রয়মূল্য নেই, তাই লাভ ঠিক দেখাবে না। ক্রয় বা উৎপাদন এন্ট্রি দিন।`, href: '/admin/purchases', tone: 'info' });
+  if (!prevClosing.closed) attention.push({ icon: 'lock', text: `${monthLabel(prevMonth)} এখনো বন্ধ করা হয়নি`, href: '/admin/months', tone: 'info' });
 
   return (
     <>
-      <div className="page-head">
-        <h1>ড্যাশবোর্ড</h1>
-        {summary.pendingOrders > 0 && <Link className="btn primary" href="/admin/orders?status=PENDING">{summary.pendingOrders}টি অপেক্ষমাণ অর্ডার</Link>}
+      <PageHeader icon="dashboard" title={`${greeting}, ${admin.name || 'অ্যাডমিন'}!`} subtitle="আজকের ব্যবসার এক নজরে হিসাব।" />
+
+      <div className="quick-actions">
+        <QuickAction href="/admin/orders?status=PENDING" icon="orders" label="অর্ডার দেখুন" badge={summary.pendingOrders} />
+        <QuickAction href="/admin/purchases" icon="purchase" label="নতুন ক্রয়" />
+        <QuickAction href="/admin/production" icon="production" label="উৎপাদন এন্ট্রি" />
+        <QuickAction href="/admin/expenses" icon="expense" label="খরচ লিখুন" />
+        <QuickAction href="/admin/reports" icon="report" label="মাসিক রিপোর্ট" />
       </div>
 
-      <form className="toolbar" method="get">
+      {attention.length > 0 && (
+        <section className="attention">
+          <h2><AdminIcon name="alert" /> যা দেখা দরকার</h2>
+          <ul>
+            {attention.map((a) => (
+              <li key={a.href + a.text} className={a.tone}>
+                <Link href={a.href}><AdminIcon name={a.icon} /><span>{a.text}</span><AdminIcon name="arrow" className="go" /></Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="toolbar range-bar">
         <nav className="tabs" aria-label="সময়সীমা" style={{ margin: 0 }}>
           <Link href="/admin?range=today" aria-current={range === 'today' ? 'page' : undefined}>আজ</Link>
           <Link href="/admin?range=month" aria-current={range === 'month' ? 'page' : undefined}>এই মাস</Link>
         </nav>
-        <input type="hidden" name="range" value="custom" />
-        <label>থেকে <input type="date" name="from" defaultValue={from} required /></label>
-        <label>পর্যন্ত <input type="date" name="to" defaultValue={to} required /></label>
-        <button className={range === 'custom' ? 'btn primary' : 'btn'} type="submit">দেখুন</button>
-        <span className="muted">{from} → {to} (ঢাকা সময়)। শুধু ডেলিভারি হওয়া অর্ডার বিক্রি হিসেবে ধরা হয়।</span>
-      </form>
+        <form className="toolbar" method="get" style={{ margin: 0 }}>
+          <input type="hidden" name="range" value="custom" />
+          <label>থেকে <input type="date" name="from" defaultValue={from} required /></label>
+          <label>পর্যন্ত <input type="date" name="to" defaultValue={to} required /></label>
+          <button className={range === 'custom' ? 'btn primary' : 'btn'} type="submit">দেখুন</button>
+        </form>
+      </div>
 
       <div className="kpis">
-        <Kpi label="বিক্রি" value={summary.revenue} />
-        <Kpi label="বিক্রিত পণ্যের খরচ" value={summary.cogs} />
-        <Kpi label="মোট লাভ (গ্রস)" value={summary.grossProfit} />
-        <Kpi label="উৎপাদন খরচ সমন্বয়" value={summary.productionAdjustment} />
-        <Kpi label="অন্যান্য খরচ" value={summary.expenses} />
-        <Kpi label="নিট লাভ" value={summary.netProfit} />
-        <div className="kpi"><span>ডেলিভারি হওয়া অর্ডার</span><strong>{summary.orders}</strong></div>
+        <Kpi icon="money" label="বিক্রি" value={summary.revenue} hint={`${summary.orders}টি অর্ডার ডেলিভারি`} />
+        <Kpi icon="stock" label="বিক্রিত পণ্যের খরচ" value={summary.cogs} />
+        <Kpi icon="trendUp" label="মোট লাভ (গ্রস)" value={summary.grossProfit} hint={summary.revenue ? `মার্জিন ${pct((summary.grossProfit / summary.revenue) * 100)}` : undefined} />
+        <Kpi icon="production" label="উৎপাদন খরচ সমন্বয়" value={summary.productionAdjustment} />
+        <Kpi icon="expense" label="অন্যান্য খরচ" value={summary.expenses} />
+        <Kpi icon="report" label="নিট লাভ" value={summary.netProfit} highlight />
       </div>
-      <p className="muted">নিট লাভ = বিক্রি − বিক্রিত পণ্যের খরচ − উৎপাদন খরচ সমন্বয় − অন্যান্য খরচ। বিস্তারিত দেখতে <Link href="/admin/reports">মাসিক রিপোর্ট</Link>।</p>
+      <p className="muted small">নিট লাভ = বিক্রি − বিক্রিত পণ্যের খরচ − উৎপাদন খরচ সমন্বয় − অন্যান্য খরচ। শুধু ডেলিভারি হওয়া অর্ডার বিক্রি হিসেবে ধরা হয় ({from} → {to})।</p>
 
       <section className="card">
         <h2>দৈনিক বিক্রি ও মোট লাভ</h2>
@@ -135,6 +169,24 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function Kpi({ label, value }: { label: string; value: number }) {
-  return <div className={value < 0 ? 'kpi neg' : 'kpi'}><span>{label}</span><strong>{tk(value)}</strong></div>;
+function Kpi({ icon, label, value, hint, highlight = false }: { icon: AdminIconName; label: string; value: number; hint?: string; highlight?: boolean }) {
+  const cls = ['kpi', value < 0 ? 'neg' : '', highlight ? (value < 0 ? 'highlight bad' : 'highlight good') : ''].filter(Boolean).join(' ');
+  return (
+    <div className={cls}>
+      <span className="kpi-icon"><AdminIcon name={icon} /></span>
+      <span className="kpi-label">{label}</span>
+      <strong>{tk(value)}</strong>
+      {hint && <small>{hint}</small>}
+    </div>
+  );
+}
+
+function QuickAction({ href, icon, label, badge = 0 }: { href: string; icon: AdminIconName; label: string; badge?: number }) {
+  return (
+    <Link className="quick-action" href={href}>
+      <span className="qa-icon"><AdminIcon name={icon} size={22} /></span>
+      <span>{label}</span>
+      {badge > 0 && <span className="nav-count">{badge}</span>}
+    </Link>
+  );
 }

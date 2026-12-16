@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { dateTime, tk } from '@/lib/admin/format';
 import { ORDER_STATUS_LABELS } from '@/lib/admin/labels';
 import { EVERYONE } from '@/lib/auth/roles';
@@ -20,7 +21,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <h1>অর্ডার</h1>
+      <PageHeader icon="orders" title="অর্ডার" subtitle="অপেক্ষমাণ অর্ডার ফোন করে নিশ্চিত করুন। নিশ্চিত করলে স্টক কমবে।" />
       <nav className="tabs" aria-label="অবস্থা অনুযায়ী">
         <Link href={href({ status: undefined, page: undefined })} aria-current={!status ? 'page' : undefined}>সব</Link>
         {ORDER_STATUSES.map((s) => (

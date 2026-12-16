@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import { login } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 
@@ -9,11 +10,15 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <div className="login-wrap">
       <ActionForm action={login} className="card login-card">
-        <h1>কৃষি বাড়ি অ্যাডমিন</h1>
+        <div className="login-brand">
+          <Image src="/assets/krishi-bari-mark.webp" alt="কৃষি বাড়ি" width={72} height={72} priority />
+          <h1>কৃষি বাড়ি অ্যাডমিন</h1>
+          <p>স্বাগতম! চালিয়ে যেতে লগ ইন করুন।</p>
+        </div>
         <input type="hidden" name="next" value={next ?? '/admin'} />
-        <label>ইমেইল<input name="email" type="email" autoComplete="username" required /></label>
+        <label>ইমেইল<input name="email" type="email" autoComplete="username" placeholder="you@example.com" required /></label>
         <label>পাসওয়ার্ড<input name="password" type="password" autoComplete="current-password" required /></label>
-        <SubmitButton>লগ ইন</SubmitButton>
+        <SubmitButton>লগ ইন করুন</SubmitButton>
       </ActionForm>
     </div>
   );

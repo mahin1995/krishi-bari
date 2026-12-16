@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { deletePurchaseAction, recordPurchaseAction } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { PurchaseItems } from '@/components/admin/PurchaseItems';
@@ -20,7 +21,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   const [vendors, products, purchases] = await Promise.all([listVendors(), listAdminProducts(), listPurchases(showDeleted)]);
   return (
     <>
-      <h1>ক্রয় (বাইরে থেকে কেনা)</h1>
+      <PageHeader icon="purchase" title="ক্রয় (বাইরে থেকে কেনা)" subtitle="সরবরাহকারীর কাছ থেকে কেনা মাল লিখুন: স্টক বাড়বে, গড় ক্রয়মূল্য নতুন করে হিসাব হবে।" />
       <StockHelp />
       {vendors.length === 0 ? (
         <p className="card">আগে <Link href="/admin/vendors">সরবরাহকারী</Link> পাতায় একজন সরবরাহকারী যোগ করুন।</p>

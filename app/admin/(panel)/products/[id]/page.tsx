@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { notFound } from 'next/navigation';
 import { imageAction, setProductActiveAction, updateProductAction } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
@@ -17,8 +18,7 @@ export default async function EditProductPage({ params, searchParams }: { params
 
   return (
     <>
-      <div className="page-head">
-        <h1>{product.name}</h1>
+      <PageHeader icon="products" title={product.name} subtitle={<Link href="/admin/products">← সব পণ্য</Link>}>
         <div className="form-actions" style={{ margin: 0 }}>
           {product.active && <Link className="btn" href={`/products/${product.slug}`} target="_blank">দোকানে দেখুন ↗</Link>}
           <ActionForm action={setProductActiveAction} confirm={product.active ? 'পণ্যটি দোকান থেকে লুকাবেন?' : undefined}>
@@ -27,7 +27,7 @@ export default async function EditProductPage({ params, searchParams }: { params
             <SubmitButton className={product.active ? 'btn danger' : 'btn'}>{product.active ? 'বন্ধ করুন' : 'চালু করুন'}</SubmitButton>
           </ActionForm>
         </div>
-      </div>
+      </PageHeader>
       {created && <p className="form-msg ok">পণ্য তৈরি হয়েছে।</p>}
       <p className="muted">স্টক {product.stockQty} · গড় ক্রয়মূল্য {tk(product.avgCostPrice)} — এগুলো বদলায় <Link href="/admin/purchases">ক্রয়</Link>, <Link href="/admin/production">উৎপাদন</Link> বা <Link href={`/admin/inventory/${product.id}`}>স্টক</Link> পাতা থেকে।</p>
 

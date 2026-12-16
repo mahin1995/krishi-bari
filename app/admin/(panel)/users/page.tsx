@@ -1,4 +1,5 @@
 import { createUserAction, resetPasswordAction, updateUserAction } from '@/app/admin/actions';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { dateTime } from '@/lib/admin/format';
 import { OWNER_ONLY, ROLE_HELP, ROLE_LABELS, ROLES } from '@/lib/auth/roles';
@@ -20,7 +21,7 @@ export default async function UsersPage() {
   const users = await listUsers();
   return (
     <>
-      <h1>ইউজার ও ভূমিকা</h1>
+      <PageHeader icon="users" title="ইউজার ও ভূমিকা" subtitle="কে লগ ইন করতে পারবে আর কী কী করতে পারবে, এখান থেকে ঠিক করুন।" />
       <details className="help" open>
         <summary>কোন ভূমিকা কী করতে পারে</summary>
         <ul>{ROLES.map((r) => <li key={r}><strong>{ROLE_LABELS[r]}:</strong> {ROLE_HELP[r]}</li>)}</ul>

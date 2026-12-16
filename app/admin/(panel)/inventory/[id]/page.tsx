@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { notFound } from 'next/navigation';
 import { StockHelp } from '@/components/admin/StockHelp';
 import { dateTime, tk } from '@/lib/admin/format';
@@ -22,10 +23,9 @@ export default async function StockHistoryPage({ params }: { params: Promise<{ i
   const moves = await listStockMovements(id, 100);
   return (
     <>
-      <div className="page-head">
-        <h1>{product.name}: স্টকের ইতিহাস</h1>
-        <Link href="/admin/inventory">← সব স্টক</Link>
-      </div>
+      <PageHeader icon="stock" title={`${product.name}: স্টকের ইতিহাস`} subtitle="কবে, কী কারণে স্টক বেড়েছে বা কমেছে।">
+        <Link className="btn ghost" href="/admin/inventory">← সব স্টক</Link>
+      </PageHeader>
       <p>এখন স্টক <strong>{product.stockQty}</strong> · গড় ক্রয়মূল্য <strong>{tk(product.avgCostPrice)}</strong></p>
       <StockHelp />
       <div className="table-wrap">

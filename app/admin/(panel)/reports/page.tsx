@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { MonthPicker } from '@/components/admin/MonthPicker';
 import { monthLabel, pct, tk } from '@/lib/admin/format';
 import { MANAGEMENT } from '@/lib/auth/roles';
@@ -29,10 +30,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <div className="page-head">
-        <h1>মাসিক রিপোর্ট: {monthLabel(month)}</h1>
+      <PageHeader icon="report" title={`মাসিক রিপোর্ট: ${monthLabel(month)}`} subtitle="মাসের লাভ-ক্ষতি, খরচ কোথায় বেশি আর কোন পণ্যে লাভ কম।">
         <span className={`badge ${closing.closed ? 'CLOSED' : 'OPEN'}`}>{closing.closed ? '🔒 মাস বন্ধ (চূড়ান্ত)' : 'মাস খোলা (হিসাব বদলাতে পারে)'}</span>
-      </div>
+      </PageHeader>
       <MonthPicker month={month} />
 
       <div className="grid-2">

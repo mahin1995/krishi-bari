@@ -1,4 +1,5 @@
 import { saveCategoryAction } from '@/app/admin/actions';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { MANAGEMENT } from '@/lib/auth/roles';
 import { requireRole } from '@/lib/auth/session';
@@ -25,7 +26,7 @@ export default async function CategoriesPage() {
   const categories = await listCategories();
   return (
     <>
-      <h1>ক্যাটাগরি</h1>
+      <PageHeader icon="tag" title="ক্যাটাগরি" subtitle="দোকানে পণ্যগুলো যে ভাগে দেখায়।" />
       {categories.map((c) => (
         <ActionForm key={c.id} action={saveCategoryAction} className="card">
           <CategoryFields c={c} />

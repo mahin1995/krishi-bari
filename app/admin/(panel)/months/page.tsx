@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { closeMonthAction, reopenMonthAction } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { monthLabel, tk } from '@/lib/admin/format';
@@ -17,7 +18,7 @@ export default async function MonthsPage() {
 
   return (
     <>
-      <h1>মাস বন্ধ (Month close)</h1>
+      <PageHeader icon="lock" title="মাস বন্ধ" subtitle="মাস শেষে হিসাব চূড়ান্ত করে বন্ধ করুন, যাতে পরে ভুল করে বদলে না যায়।" />
       <details className="help" open>
         <summary>মাস বন্ধ করলে কী হয়?</summary>
         <ul>

@@ -1,4 +1,5 @@
 import { addExpenseAction, deleteExpenseAction, deleteExpenseCategoryAction, saveExpenseCategoryAction } from '@/app/admin/actions';
+import { PageHeader } from '@/components/admin/PageHeader';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { ClosedMonthNote, MonthPicker } from '@/components/admin/MonthPicker';
 import { DeletedNote, ShowDeletedToggle, SoftDeleteForm } from '@/components/admin/SoftDelete';
@@ -26,7 +27,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <h1>অন্যান্য খরচ</h1>
+      <PageHeader icon="expense" title="অন্যান্য খরচ" subtitle="ভাড়া, বেতন, বিজ্ঞাপন, কুরিয়ার: ব্যবসা চালানোর খরচ যা কোনো নির্দিষ্ট পণ্যের নয়।" />
       <p className="muted">ব্যবসা চালানোর খরচ যা কোনো নির্দিষ্ট পণ্যের নয়: ভাড়া, বেতন, বিজ্ঞাপন, কুরিয়ার ইত্যাদি। উৎপাদনের খরচ (স্পন, শ্রমিক…) &quot;নিজস্ব উৎপাদন&quot; পাতায় লিখুন।</p>
       <MonthPicker month={month} />
       <ClosedMonthNote closed={closing.closed} />
@@ -89,14 +90,14 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           <input name="name" required maxLength={100} placeholder="যেমন: গুদাম ভাড়া" style={{ width: 220 }} aria-label="নতুন খাতের নাম" />
           <SubmitButton className="btn small">যোগ করুন</SubmitButton>
         </ActionForm>
-        <ul>
+        <ul className="cat-list">
           {categories.map((c) => (
-            <li key={c.id} style={{ marginTop: 8 }}>
+            <li key={c.id}>
               <ActionForm action={saveExpenseCategoryAction} className="inline-form">
                 <input type="hidden" name="id" value={c.id} />
                 <input name="name" required maxLength={100} defaultValue={c.name} style={{ width: 200 }} aria-label="খাতের নাম" />
                 <SubmitButton className="btn small">নাম বদলান</SubmitButton>
-                <span className="muted">{c.used}টি খরচ</span>
+                <span className="cat-count">{c.used}টি খরচ</span>
               </ActionForm>
               {c.used === 0 && (
                 <ActionForm action={deleteExpenseCategoryAction} className="inline-form" confirm={`${c.name} মুছে ফেলবেন?`}>

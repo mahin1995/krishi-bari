@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/admin/PageHeader';
 import {
   addProductionCostAction, addProductionEntryAction, deleteProductionCostAction, deleteProductionCostCategoryAction,
   deleteProductionEntryAction, saveProductionCostCategoryAction,
@@ -38,7 +39,7 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <h1>নিজস্ব উৎপাদন</h1>
+      <PageHeader icon="production" title="নিজস্ব উৎপাদন" subtitle="নিজে যা চাষ বা তৈরি করেন, তার পরিমাণ আর মাসের খরচ লিখুন।" />
       <details className="help">
         <summary>নিজস্ব উৎপাদনের হিসাব কীভাবে হয়? (মাসিক হিসাব)</summary>
         <ul>
@@ -156,14 +157,14 @@ export default async function ProductionPage({ searchParams }: { searchParams: P
           <input name="name" required maxLength={100} placeholder="যেমন: খড় / ভুসি" style={{ width: 220 }} aria-label="নতুন খাতের নাম" />
           <SubmitButton className="btn small">যোগ করুন</SubmitButton>
         </ActionForm>
-        <ul>
+        <ul className="cat-list">
           {categories.map((c) => (
-            <li key={c.id} style={{ marginTop: 8 }}>
+            <li key={c.id}>
               <ActionForm action={saveProductionCostCategoryAction} className="inline-form">
                 <input type="hidden" name="id" value={c.id} />
                 <input name="name" required maxLength={100} defaultValue={c.name} style={{ width: 200 }} aria-label="খাতের নাম" />
                 <SubmitButton className="btn small">নাম বদলান</SubmitButton>
-                <span className="muted">{c.used}টি খরচ</span>
+                <span className="cat-count">{c.used}টি খরচ</span>
               </ActionForm>
               {c.used === 0 && (
                 <ActionForm action={deleteProductionCostCategoryAction} className="inline-form" confirm={`${c.name} মুছে ফেলবেন?`}>
