@@ -19,8 +19,20 @@ export interface Queryable {
   query<T = Row>(text: string, params?: readonly unknown[]): Promise<T[]>;
 }
 
+/**
+ * DATABASE_URL first. Fallbacks cover the Neon ↔ Vercel integration, which may add a
+ * custom prefix (e.g. KRISHI_BARI_DATABASE_URL) or use POSTGRES_URL instead.
+ */
+export function findDatabaseUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (env.DATABASE_URL) return env.DATABASE_URL;
+  const keys = Object.keys(env).sort();
+  const pick = (suffix: string) => keys.find((k) => k.endsWith(suffix) && env[k]);
+  const key = pick('_DATABASE_URL') ?? (env.POSTGRES_URL ? 'POSTGRES_URL' : pick('_POSTGRES_URL'));
+  return key ? env[key] : undefined;
+}
+
 export function getDatabaseUrl(): string {
-  const url = process.env.DATABASE_URL;
+  const url = findDatabaseUrl();
   if (!url) {
     throw new Error(
       'DATABASE_URL is not set. Add it to .env.local for local development, ' +
