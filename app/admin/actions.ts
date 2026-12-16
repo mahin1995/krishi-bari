@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { adminAction, type ActionState } from '@/lib/admin/action';
 import { bool, str, zDate, zId, zMoney } from '@/lib/admin/form';
-import { verifyPassword } from '@/lib/auth/password';
+import { isPasswordHash, verifyPassword } from '@/lib/auth/password';
 import { endSession, startSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { catalogChanged } from '@/lib/revalidate';
@@ -18,25 +18,55 @@ const idFrom = (fd: FormData, key = 'id') => zId.parse(fd.get(key));
 const optionalId = (fd: FormData) => (str(fd, 'id') ? idFrom(fd) : null);
 
 // ---------------------------------------------------------------- auth
+/** Turns a login-time failure into a message that names the setup problem (never a secret). */
+function loginSetupError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const code = (error as { code?: string }).code;
+  if (message.includes('DATABASE_URL is not set')) {
+    return 'Server setup: DATABASE_URL is not set for this deployment. Add it in Vercel → Settings → Environment Variables (Production), then redeploy.';
+  }
+  if (code === '42P01') return 'Server setup: the admin_users table does not exist in this database. Run db/schema.sql on it, then create the admin.';
+  if (code === '28P01' || code === '28000') return 'Server setup: the database rejected the user/password in DATABASE_URL.';
+  if (code === '3D000') return 'Server setup: the database named in DATABASE_URL does not exist.';
+  return 'Server setup: could not reach the database. Check DATABASE_URL and the Vercel function logs ("[admin] login failed").';
+}
+
 export async function login(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const parsed = z.object({ email: z.email(), password: z.string().min(1).max(200) })
     .safeParse({ email: str(fd, 'email')?.toLowerCase(), password: fd.get('password') });
   if (!parsed.success) return { ok: false, error: 'Invalid email or password' };
 
-  let admin: { id: number; email: string } | undefined;
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) {
+    return { ok: false, error: 'Server setup: SESSION_SECRET is missing or shorter than 32 characters. Add it in Vercel → Settings → Environment Variables, then redeploy.' };
+  }
+
+  let row: { id: number; email: string; password_hash: string } | undefined;
   try {
-    const [row] = await db.query<{ id: number; email: string; password_hash: string }>(
+    [row] = await db.query<{ id: number; email: string; password_hash: string }>(
       'SELECT id, email, password_hash FROM admin_users WHERE email = $1', [parsed.data.email],
     );
-    // Same generic message for unknown email and wrong password.
-    if (row && (await verifyPassword(parsed.data.password, row.password_hash))) admin = row;
   } catch (error) {
     console.error('[admin] login failed', error);
-    return { ok: false, error: 'Login is unavailable right now (database or SESSION_SECRET not configured).' };
+    return { ok: false, error: loginSetupError(error) };
   }
-  if (!admin) return { ok: false, error: 'Invalid email or password' };
 
-  await startSession(admin);
+  let valid = false;
+  if (row) {
+    if (!isPasswordHash(row.password_hash)) {
+      return { ok: false, error: 'The stored password hash for this admin is incomplete or malformed. Re-run the admin INSERT with the full hash.' };
+    }
+    try {
+      valid = await verifyPassword(parsed.data.password, row.password_hash);
+    } catch (error) {
+      console.error('[admin] stored password hash is malformed', error);
+      return { ok: false, error: 'The stored password hash for this admin is malformed. Re-run the admin INSERT with the full hash.' };
+    }
+  }
+  // Same generic message for unknown email and wrong password.
+  if (!row || !valid) return { ok: false, error: 'Invalid email or password' };
+
+  await startSession(row);
   const next = str(fd, 'next');
   redirect(next && /^\/admin(\/|$)/.test(next) && !next.startsWith('//') ? next : '/admin'); // no open redirects
 }
