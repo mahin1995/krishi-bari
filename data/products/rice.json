@@ -1,0 +1,30 @@
+{
+  "slug": "rice",
+  "name": "সুগন্ধি চিনিগুঁড়া চাল",
+  "description": "পোলাও, পায়েস ও উৎসবের রান্নার জন্য ছোট দানার সুগন্ধি চাল।",
+  "category": "pantry",
+  "sellingPrice": 185,
+  "compareAtPrice": null,
+  "avgCostPrice": 0,
+  "stockQty": 0,
+  "lowStockThreshold": 5,
+  "packSize": "১ কেজি",
+  "badge": null,
+  "keywords": "rice চাল চিনিগুড়া",
+  "sortOrder": 6,
+  "active": true,
+  "images": [
+    {
+      "url": "/assets/rice.webp",
+      "isPrimary": true
+    },
+    {
+      "url": "/assets/rice-angle.webp",
+      "isPrimary": false
+    },
+    {
+      "url": "/assets/rice-detail.webp",
+      "isPrimary": false
+    }
+  ]
+}

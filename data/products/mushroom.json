@@ -1,0 +1,30 @@
+{
+  "slug": "mushroom",
+  "name": "অয়েস্টার মাশরুম",
+  "description": "ভাজি, স্যুপ বা সবজির সঙ্গে রান্না করার জন্য কোমল অয়েস্টার মাশরুম। ফ্রিজে রাখুন এবং রান্নার আগে পরিষ্কার করে নিন।",
+  "category": "mushroom",
+  "sellingPrice": 120,
+  "compareAtPrice": null,
+  "avgCostPrice": 0,
+  "stockQty": 0,
+  "lowStockThreshold": 5,
+  "packSize": "২৫০ গ্রাম",
+  "badge": "মাশরুম",
+  "keywords": "মাসরুম মাশরুম oyster mushroom",
+  "sortOrder": 1,
+  "active": true,
+  "images": [
+    {
+      "url": "/assets/mushroom.webp",
+      "isPrimary": true
+    },
+    {
+      "url": "/assets/mushroom-angle.webp",
+      "isPrimary": false
+    },
+    {
+      "url": "/assets/mushroom-detail.webp",
+      "isPrimary": false
+    }
+  ]
+}

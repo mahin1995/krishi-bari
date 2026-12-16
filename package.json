@@ -6,17 +6,30 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "tsx scripts/db-migrate.ts",
+    "db:check": "tsx scripts/db-check.ts",
+    "db:seed": "tsx scripts/seed-products.ts",
+    "db:export": "tsx scripts/export-products.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
+    "test:db": "tsx --conditions=react-server scripts/test-business-logic.ts"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@vercel/blob": "^2.9.0",
     "next": "16.5.2",
+    "pg": "^8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   },
   "engines": {

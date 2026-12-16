@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { getProduct, MAX_QUANTITY, products } from '@/lib/products';
+import { MAX_QUANTITY, type StoreDeliveryZone, type StoreProduct } from '@/lib/schemas';
 import { CartDialog } from './CartDialog';
 
 /** productId -> quantity (1..99) */
@@ -11,10 +11,13 @@ export type DialogView =
   | { kind: 'closed' }
   | { kind: 'cart' }
   | { kind: 'checkout'; directItems: CartLines | null }
-  | { kind: 'done'; items: CartLines; total: number };
+  | { kind: 'done'; orderId: number; items: CartLines; total: number };
 
 interface CartContextValue {
+  productMap: ReadonlyMap<string, StoreProduct>;
+  zones: readonly StoreDeliveryZone[];
   cart: CartLines;
+  clearCart: () => void;
   itemCount: number;
   setQuantity: (id: string, quantity: number) => void;
   addProduct: (id: string, count?: number) => void;
@@ -27,12 +30,12 @@ interface CartContextValue {
 const STORAGE_KEY = 'matir-haat-cart'; // kept from the static site so existing carts survive
 const CartContext = createContext<CartContextValue | null>(null);
 
-function readStoredCart(): CartLines {
+function readStoredCart(productMap: ReadonlyMap<string, StoreProduct>): CartLines {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     if (!saved || typeof saved !== 'object') return {};
     const lines: Record<string, number> = {};
-    for (const { id } of products) {
+    for (const id of productMap.keys()) {
       const count = (saved as Record<string, unknown>)[id];
       if (Number.isInteger(count) && (count as number) > 0 && (count as number) <= MAX_QUANTITY) {
         lines[id] = count as number;
@@ -44,11 +47,21 @@ function readStoredCart(): CartLines {
   }
 }
 
-export function subtotal(items: CartLines): number {
-  return Object.entries(items).reduce((sum, [id, count]) => sum + (getProduct(id)?.price ?? 0) * count, 0);
+/** Display-only subtotal; the server recomputes prices from the database when ordering. */
+export function subtotal(items: CartLines, productMap: ReadonlyMap<string, StoreProduct>): number {
+  const paisa = Object.entries(items).reduce((sum, [id, count]) => sum + Math.round((productMap.get(id)?.price ?? 0) * 100) * count, 0);
+  return paisa / 100;
 }
 
-export function CartProvider({ children }: { children: ReactNode }) {
+interface Props {
+  products: readonly StoreProduct[];
+  zones: readonly StoreDeliveryZone[];
+  children: ReactNode;
+}
+
+export function CartProvider({ products, zones, children }: Props) {
+  const productMap = useMemo(() => new Map(products.map((p) => [p.slug, p])), [products]);
+  const getProduct = useCallback((id: string) => productMap.get(id), [productMap]);
   const [cart, setCart] = useState<CartLines>({});
   const [view, setView] = useState<DialogView>({ kind: 'closed' });
   const [toast, setToast] = useState<{ text: string; visible: boolean }>({ text: '', visible: false });
@@ -57,13 +70,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   // localStorage exists only in the browser, so the cart is read after hydration.
   useEffect(() => {
-    setCart(readStoredCart());
+    setCart(readStoredCart(productMap));
     loaded.current = true;
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) setCart(readStoredCart());
+      if (event.persisted) setCart(readStoredCart(productMap));
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY) setCart(readStoredCart());
+      if (event.key === STORAGE_KEY) setCart(readStoredCart(productMap));
     };
     window.addEventListener('pageshow', onPageShow);
     window.addEventListener('storage', onStorage);
@@ -72,7 +85,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('storage', onStorage);
       clearTimeout(toastTimer.current);
     };
-  }, []);
+  }, [productMap]);
 
   useEffect(() => {
     if (!loaded.current) return;
@@ -91,7 +104,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       else delete next[id];
       return next;
     });
-  }, []);
+  }, [getProduct]);
 
   const addProduct = useCallback((id: string, count = 1) => {
     const product = getProduct(id);
@@ -100,16 +113,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setToast({ text: product.name + ' কার্টে যোগ হয়েছে', visible: true });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast((t) => ({ ...t, visible: false })), 2400);
-  }, []);
+  }, [getProduct]);
 
   const orderNow = useCallback((id: string, quantity = 1) => {
     if (getProduct(id)) setView({ kind: 'checkout', directItems: { [id]: quantity } });
-  }, []);
+  }, [getProduct]);
+
+  const clearCart = useCallback(() => setCart({}), []);
 
   const openCart = useCallback(() => setView({ kind: 'cart' }), []);
 
   const value = useMemo<CartContextValue>(() => ({
+    productMap,
+    zones,
     cart,
+    clearCart,
     itemCount: Object.values(cart).reduce((sum, count) => sum + count, 0),
     setQuantity,
     addProduct,
@@ -117,7 +135,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     openCart,
     view,
     setView,
-  }), [cart, setQuantity, addProduct, orderNow, openCart, view]);
+  }), [productMap, zones, cart, clearCart, setQuantity, addProduct, orderNow, openCart, view]);
 
   return (
     <CartContext.Provider value={value}>

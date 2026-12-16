@@ -1,0 +1,30 @@
+{
+  "slug": "dal",
+  "name": "সোনা মুগ ডাল",
+  "description": "ভুনা ডাল ও খিচুড়ির জন্য ছোট দানার মুগ ডাল। রান্নার আগে ধুয়ে নিন।",
+  "category": "pantry",
+  "sellingPrice": 140,
+  "compareAtPrice": null,
+  "avgCostPrice": 0,
+  "stockQty": 0,
+  "lowStockThreshold": 5,
+  "packSize": "৫০০ গ্রাম",
+  "badge": null,
+  "keywords": "dal lentil mung",
+  "sortOrder": 5,
+  "active": true,
+  "images": [
+    {
+      "url": "/assets/dal.webp",
+      "isPrimary": true
+    },
+    {
+      "url": "/assets/dal-angle.webp",
+      "isPrimary": false
+    },
+    {
+      "url": "/assets/dal-detail.webp",
+      "isPrimary": false
+    }
+  ]
+}

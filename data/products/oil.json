@@ -1,0 +1,30 @@
+{
+  "slug": "oil",
+  "name": "ঘানির সরিষার তেল",
+  "description": "ভর্তা, ভাজি ও মাছের ঝোলে সরিষার পরিচিত ঘ্রাণ। বোতল বন্ধ করে শীতল ও শুকনো জায়গায় রাখুন।",
+  "category": "oil",
+  "sellingPrice": 390,
+  "compareAtPrice": null,
+  "avgCostPrice": 0,
+  "stockQty": 0,
+  "lowStockThreshold": 5,
+  "packSize": "১ লিটার",
+  "badge": "সরিষার তেল",
+  "keywords": "সর্ষের তেল সর্সার তেল mustard oil",
+  "sortOrder": 2,
+  "active": true,
+  "images": [
+    {
+      "url": "/assets/oil.webp",
+      "isPrimary": true
+    },
+    {
+      "url": "/assets/oil-angle.webp",
+      "isPrimary": false
+    },
+    {
+      "url": "/assets/oil-detail.webp",
+      "isPrimary": false
+    }
+  ]
+}

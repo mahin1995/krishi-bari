@@ -1,10 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Hind_Siliguri } from 'next/font/google';
-import { CartProvider } from '@/components/CartProvider';
-import { Icon } from '@/components/Icon';
 import { IconDefs } from '@/components/IconDefs';
-import { SiteFooter } from '@/components/SiteFooter';
-import { SiteHeader } from '@/components/SiteHeader';
 import './globals.css';
 
 const hindSiliguri = Hind_Siliguri({
@@ -32,12 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="bn" className={hindSiliguri.variable}>
       <body>
         <IconDefs />
-        <CartProvider>
-          <div className="notice"><Icon name="leaf" /> দেশি কৃষিপণ্যের অনলাইন বাজার <span>·</span> প্রিভিউ সংস্করণ</div>
-          <SiteHeader />
-          {children}
-          <SiteFooter />
-        </CartProvider>
+        {children}
       </body>
     </html>
   );

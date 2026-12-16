@@ -190,14 +190,25 @@ dialog::backdrop{background:#2A1712A8}
 .brand-frame img{mix-blend-mode:normal}
 .site-header .brand-frame{padding:2px 8px}
 .about-logo{padding:6px 10px}
-/* Click-to-play video */
-.video-section{padding-block:56px 8px}
-.video-frame{position:relative;margin-top:22px;max-width:960px;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#2B1A15;border:1px solid var(--line)}
+/* Video promo banner (mobile first) */
+.video-promo{display:grid;gap:18px;margin-top:48px;padding:22px;border-radius:22px;color:var(--on-clay);background:radial-gradient(ellipse at top right,#A04A33 0%,transparent 60%),var(--clay)}
+.video-promo-copy .eyebrow{color:#F6DCA5}
+.video-promo-copy .eyebrow>span{background:#F6DCA5}
+.video-promo-copy h2{font-size:clamp(32px,8vw,56px);line-height:1.05;letter-spacing:-.03em;margin-top:8px}
+.video-promo-copy em{font-style:normal;color:#F6DCA5}
+.video-frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#2B1A15;box-shadow:0 14px 40px rgba(40,14,8,.35)}
 .video-frame iframe,.video-poster{position:absolute;inset:0;width:100%;height:100%;border:0}
 .video-poster{padding:0;display:grid;place-items:center;background:#2B1A15}
-.video-poster img{position:absolute;inset:0;width:100%;height:100%;opacity:.88;transition:opacity .2s}
-.video-poster:hover img{opacity:1}
-.video-play{position:relative;display:grid;place-items:center;width:82px;height:82px;border-radius:50%;background:var(--gold);color:var(--ink);box-shadow:0 8px 28px rgba(0,0,0,.35);transition:transform .2s}
-.video-play svg{width:34px;height:34px;margin-left:5px;fill:currentColor}
-.video-poster:hover .video-play{transform:scale(1.06)}
-@media (max-width:700px){.video-section{padding-block:40px 0}.video-frame{border-radius:14px}.video-play{width:64px;height:64px}.video-play svg{width:26px;height:26px}}
+.video-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .35s,opacity .2s;opacity:.92}
+.video-poster:hover img{transform:scale(1.03);opacity:1}
+.video-play{position:relative;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--gold);color:var(--ink);box-shadow:0 8px 28px rgba(0,0,0,.4);transition:transform .2s}
+.video-play svg{width:26px;height:26px;margin-left:4px;fill:currentColor}
+.video-poster:hover .video-play,.video-poster:focus-visible .video-play{transform:scale(1.08)}
+@media (min-width:900px){.video-promo{grid-template-columns:minmax(0,4fr) minmax(0,7fr);align-items:center;gap:40px;padding:40px 40px 40px 52px;border-radius:24px}.video-frame{border-radius:18px}.video-play{width:84px;height:84px}.video-play svg{width:34px;height:34px;margin-left:5px}}
+/* Price: current price + old price struck through */
+.price-group{display:inline-flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.price-old{color:var(--muted);font-size:.95em;font-weight:500;text-decoration-thickness:1.5px}
+.product-bottom .price-old{font-size:15px}
+.detail-unit-price{margin-top:6px}
+.detail-unit-price .price{font-size:30px}
+.form-error{color:#9B1C1C;background:#FDECEC;border:1px solid #F3C2C2;border-radius:8px;padding:8px 12px;font-size:14px}
