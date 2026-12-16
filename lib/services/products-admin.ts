@@ -91,7 +91,7 @@ export async function updateProduct(id: number, d: ProductForm, files: File[]): 
           WHERE id=$13 RETURNING id`,
         [...PRODUCT_VALUES(d), id],
       );
-      if (!rows.length) throw new UserFacingError('Product not found');
+      if (!rows.length) throw new UserFacingError('পণ্য পাওয়া যায়নি');
       const [{ count }] = await tx.query<{ count: number }>('SELECT count(*)::int AS count FROM product_images WHERE product_id = $1', [id]);
       await insertImages(tx, id, urls, count === 0);
     });
@@ -122,7 +122,7 @@ export async function setPrimaryImage(productId: number, imageId: number) {
     // Unset first: a partial unique index allows only one primary per product.
     await tx.query('UPDATE product_images SET is_primary = false WHERE product_id = $1 AND is_primary', [productId]);
     const rows = await tx.query('UPDATE product_images SET is_primary = true WHERE id = $1 AND product_id = $2 RETURNING id', [imageId, productId]);
-    if (!rows.length) throw new UserFacingError('Image not found');
+    if (!rows.length) throw new UserFacingError('ছবি পাওয়া যায়নি');
   });
 }
 
@@ -132,7 +132,7 @@ export async function deleteImage(productId: number, imageId: number) {
       'DELETE FROM product_images WHERE id = $1 AND product_id = $2 RETURNING url, is_primary',
       [imageId, productId],
     );
-    if (!img) throw new UserFacingError('Image not found');
+    if (!img) throw new UserFacingError('ছবি পাওয়া যায়নি');
     if (img.is_primary) {
       await tx.query(
         `UPDATE product_images SET is_primary = true

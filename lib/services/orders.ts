@@ -2,6 +2,7 @@ import 'server-only';
 import { z } from 'zod';
 import { num, UserFacingError, withTransaction, type Queryable } from '@/lib/db';
 import { deliveryChargeFor, MAX_QUANTITY } from '@/lib/schemas';
+import { ORDER_STATUS_LABELS } from '@/lib/admin/labels';
 
 export const ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -116,7 +117,7 @@ async function deductStock(tx: Queryable, orderId: number): Promise<void> {
   );
   if (result.updated < result.needed) {
     // Throwing rolls back the partial UPDATE above.
-    throw new UserFacingError(`Insufficient stock${result.short.length ? `: ${result.short.join(', ')}` : ''}`);
+    throw new UserFacingError(`স্টকে যথেষ্ট পণ্য নেই${result.short.length ? `: ${result.short.join(', ')}` : ''}`);
   }
   // Re-snapshot cost at the moment stock actually leaves (moving-average COGS).
   // The creation-time snapshot can be stale, e.g. 0 when the item was ordered
@@ -150,9 +151,9 @@ export async function changeOrderStatus(orderId: number, next: OrderStatus): Pro
   await withTransaction(async (tx) => {
     // Row lock: two admins confirming the same order cannot both deduct stock.
     const [order] = await tx.query<{ status: OrderStatus }>('SELECT status FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
-    if (!order) throw new UserFacingError(`Order #${orderId} not found`);
+    if (!order) throw new UserFacingError(`অর্ডার #${orderId} পাওয়া যায়নি`);
     if (!TRANSITIONS[order.status].includes(next)) {
-      throw new UserFacingError(`Invalid status change: ${order.status} → ${next}`);
+      throw new UserFacingError(`এই অবস্থা বদল করা যায় না: ${ORDER_STATUS_LABELS[order.status]} → ${ORDER_STATUS_LABELS[next]}`);
     }
 
     if (next === 'CONFIRMED') await deductStock(tx, orderId);
