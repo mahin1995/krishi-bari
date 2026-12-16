@@ -1,4 +1,6 @@
-import type { IconName } from '@/lib/products';
+export type IconName =
+  | 'leaf' | 'bag' | 'search' | 'left' | 'grid' | 'mushroom' | 'drop'
+  | 'grain' | 'jar' | 'box' | 'truck' | 'plus' | 'close';
 
 export function Icon({ name }: { name: IconName }) {
   return (

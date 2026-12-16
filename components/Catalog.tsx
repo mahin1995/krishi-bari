@@ -3,35 +3,46 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { bnNumber, imagePath, money, productPath } from '@/lib/format';
-import { categories, categoryLabel, products, type Category } from '@/lib/products';
+import { categoryStyle } from '@/lib/category-style';
+import { bnNumber, productPath } from '@/lib/format';
+import type { StoreCategory, StoreProduct } from '@/lib/schemas';
 import { useCart } from './CartProvider';
 import { Icon } from './Icon';
+import { Price } from './Price';
 
 type SortOrder = 'featured' | 'low' | 'high';
 
 const normalize = (text: string) => text.normalize().toLocaleLowerCase();
-const searchIndex = new Map(products.map((p) => [p.id, normalize([p.name, p.keywords, p.pack, categoryLabel(p.category)].join(' '))]));
+
+interface Props {
+  products: readonly StoreProduct[];
+  categories: readonly StoreCategory[];
+}
 
 /** Category picker + searchable product grid (the two sections are adjacent on the home page). */
-export function Catalog() {
+export function Catalog({ products, categories }: Props) {
   const { addProduct, orderNow } = useCart();
-  const [category, setCategory] = useState<Category['id']>('all');
+  const [category, setCategory] = useState<string>('all');
+  const searchIndex = useMemo(
+    () => new Map(products.map((p) => [p.slug, normalize([p.name, p.keywords, p.pack, p.categoryName].join(' '))])),
+    [products],
+  );
+  const categoryOptions = useMemo(() => [{ slug: 'all', name: 'সব পণ্য' }, ...categories], [categories]);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortOrder>('featured');
 
   const filtered = useMemo(() => {
     const terms = normalize(query.trim()).split(/\s+/);
     const list = products.filter((p) =>
-      (category === 'all' || category === p.category) && terms.every((term) => searchIndex.get(p.id)!.includes(term)));
+      (category === 'all' || category === p.category) && terms.every((term) => searchIndex.get(p.slug)!.includes(term)));
     if (sort === 'low') return [...list].sort((a, b) => a.price - b.price);
     if (sort === 'high') return [...list].sort((a, b) => b.price - a.price);
     return list;
-  }, [category, query, sort]);
+  }, [products, searchIndex, category, query, sort]);
 
   const isFiltered = category !== 'all' || query.trim() !== '' || sort !== 'featured';
 
-  const pickCategory = (id: Category['id']) => {
+  const pickCategory = (id: string) => {
     setCategory(id);
     setQuery('');
     document.getElementById('products')?.scrollIntoView();
@@ -51,18 +62,21 @@ export function Catalog() {
           <h2 id="category-heading">কী খুঁজছেন?</h2>
         </div>
         <div className="category-list">
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              className="category-button"
-              type="button"
-              style={{ '--category-color': c.color } as CSSProperties}
-              aria-pressed={category === c.id}
-              onClick={() => pickCategory(c.id)}
-            >
-              <span className="category-icon"><Icon name={c.icon} /></span>{c.label}
-            </button>
-          ))}
+          {categoryOptions.map((c) => {
+            const style = categoryStyle(c.slug);
+            return (
+              <button
+                key={c.slug}
+                className="category-button"
+                type="button"
+                style={{ '--category-color': style.color } as CSSProperties}
+                aria-pressed={category === c.slug}
+                onClick={() => pickCategory(c.slug)}
+              >
+                <span className="category-icon"><Icon name={style.icon} /></span>{c.name}
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -93,21 +107,20 @@ export function Catalog() {
           <div className="product-grid">
             {filtered.length === 0 && <p className="empty">কোনো পণ্য পাওয়া যায়নি। অন্য শব্দ দিয়ে খুঁজে দেখুন।</p>}
             {filtered.map((product) => (
-              <article className="product" key={product.id}>
-                <Link className="product-image" href={productPath(product.id)} aria-label={`${product.name} বিস্তারিত দেখুন`}>
-                  <Image src={imagePath(product.id)} alt="" width={508} height={508} sizes="(max-width: 700px) 50vw, 300px" />
+              <article className="product" key={product.slug}>
+                <Link className="product-image" href={productPath(product.slug)} aria-label={`${product.name} বিস্তারিত দেখুন`}>
+                  <Image src={product.images[0]} alt="" width={508} height={508} sizes="(max-width: 700px) 50vw, 300px" />
                   {product.badge && <span className="tag">{product.badge}</span>}
                 </Link>
                 <div className="product-info">
-                  <h3><Link className="product-name" href={productPath(product.id)}>{product.name}</Link></h3>
+                  <h3><Link className="product-name" href={productPath(product.slug)}>{product.name}</Link></h3>
                   <p className="pack">{product.pack}</p>
                   <div className="product-bottom">
-                    <span className="price">{money(product.price)}</span>
-                    <Link className="text-button detail-link" href={productPath(product.id)}>বিস্তারিত</Link>
+                    <Price price={product.price} compareAtPrice={product.compareAtPrice} />
                   </div>
                   <div className="product-actions">
-                    <button type="button" className="button primary" aria-label={`${product.name} এখনই অর্ডার করুন`} onClick={() => orderNow(product.id)}>এখনই অর্ডার</button>
-                    <button type="button" className="button secondary add-button" aria-label={`${product.name} কার্টে যোগ করুন`} title="কার্টে যোগ করুন" onClick={() => addProduct(product.id)}>
+                    <button type="button" className="button primary" aria-label={`${product.name} এখনই অর্ডার করুন`} onClick={() => orderNow(product.slug)}>এখনই অর্ডার</button>
+                    <button type="button" className="button secondary add-button" aria-label={`${product.name} কার্টে যোগ করুন`} title="কার্টে যোগ করুন" onClick={() => addProduct(product.slug)}>
                       <Icon name="bag" /><span className="add-label">কার্টে যোগ</span>
                     </button>
                   </div>

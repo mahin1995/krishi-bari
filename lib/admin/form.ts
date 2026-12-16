@@ -1,0 +1,12 @@
+import { z } from 'zod';
+
+/** FormData helpers: empty strings become undefined/null so zod defaults apply. */
+export const str = (fd: FormData, key: string) => {
+  const v = fd.get(key);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+};
+export const bool = (fd: FormData, key: string) => fd.get(key) === 'on' || fd.get(key) === 'true';
+
+export const zMoney = z.coerce.number({ error: 'Enter an amount' }).min(0).max(9_999_999_999.99).transform((n) => Math.round(n * 100) / 100);
+export const zId = z.coerce.number().int().positive();
+export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');

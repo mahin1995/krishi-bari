@@ -1,0 +1,30 @@
+{
+  "slug": "honey",
+  "name": "সরিষা ফুলের মধু",
+  "description": "চা, রুটি বা দইয়ের সঙ্গে পরিবেশনের জন্য সরিষা ফুলের মধু। স্বাভাবিকভাবে দানা বাঁধতে পারে।",
+  "category": "honey",
+  "sellingPrice": 420,
+  "compareAtPrice": null,
+  "avgCostPrice": 0,
+  "stockQty": 0,
+  "lowStockThreshold": 5,
+  "packSize": "৫০০ গ্রাম",
+  "badge": null,
+  "keywords": "honey",
+  "sortOrder": 4,
+  "active": true,
+  "images": [
+    {
+      "url": "/assets/honey.webp",
+      "isPrimary": true
+    },
+    {
+      "url": "/assets/honey-angle.webp",
+      "isPrimary": false
+    },
+    {
+      "url": "/assets/honey-detail.webp",
+      "isPrimary": false
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "id": 1,
+    "name": "ঢাকা শহর",
+    "charge": 70,
+    "freeDeliveryAbove": null,
+    "active": true,
+    "sortOrder": 1
+  },
+  {
+    "id": 2,
+    "name": "ঢাকার বাইরে",
+    "charge": 130,
+    "freeDeliveryAbove": null,
+    "active": true,
+    "sortOrder": 2
+  }
+]

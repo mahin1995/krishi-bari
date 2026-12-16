@@ -1,52 +1,67 @@
-export type CategoryId = 'mushroom' | 'oil' | 'spices' | 'honey' | 'pantry';
-export type IconName =
-  | 'leaf' | 'bag' | 'search' | 'left' | 'grid' | 'mushroom' | 'drop'
-  | 'grain' | 'jar' | 'box' | 'truck' | 'plus' | 'close';
+/**
+ * Storefront data access. Reads from Neon first; if the database is
+ * unreachable, not migrated or empty, falls back to the JSON backup in /data
+ * so the website keeps working.
+ */
+import 'server-only';
+import { cache } from 'react';
+import { db } from './db';
+import { readCategoriesFromJson, readDeliveryZonesFromJson, readProductsFromJson } from './product-json';
+import { fetchCategoryRecords, fetchDeliveryZoneRecords, fetchProductRecords } from './product-repo';
+import type { CategoryRecord, ProductRecord, StoreCategory, StoreDeliveryZone, StoreProduct } from './schemas';
 
-export interface Category {
-  id: CategoryId | 'all';
-  label: string;
-  icon: IconName;
-  color: string;
+async function withFallback<T>(label: string, fromDb: () => Promise<T[]>, fromJson: () => Promise<T[]>): Promise<T[]> {
+  try {
+    const rows = await fromDb();
+    if (rows.length > 0) return rows;
+    console.warn(`[catalog] ${label}: database returned no rows, using JSON backup`);
+  } catch (error) {
+    console.warn(`[catalog] ${label}: database unavailable, using JSON backup —`, error instanceof Error ? error.message : error);
+  }
+  return fromJson();
 }
 
-export interface Product {
-  id: string;
-  category: CategoryId;
-  name: string;
-  pack: string;
-  price: number;
-  badge?: string;
-  keywords: string;
-  description: string;
+const loadCatalog = cache(async () => {
+  const [records, categories] = await Promise.all([
+    withFallback('products', () => fetchProductRecords(db), async () => (await readProductsFromJson()).filter((p) => p.active)),
+    withFallback('categories', () => fetchCategoryRecords(db), async () => (await readCategoriesFromJson()).filter((c) => c.active)),
+  ]);
+  return { products: records.map((r) => toStoreProduct(r, categories)), categories };
+});
+
+function toStoreProduct(record: ProductRecord, categories: CategoryRecord[]): StoreProduct {
+  return {
+    slug: record.slug,
+    name: record.name,
+    description: record.description,
+    category: record.category,
+    categoryName: categories.find((c) => c.slug === record.category)?.name ?? '',
+    price: record.sellingPrice,
+    compareAtPrice: record.compareAtPrice !== null && record.compareAtPrice > record.sellingPrice ? record.compareAtPrice : null,
+    pack: record.packSize,
+    badge: record.badge,
+    keywords: record.keywords,
+    images: record.images.length ? record.images.map((i) => i.url) : ['/assets/krishi-bari-mark.webp'],
+  };
 }
 
-export const categories: readonly Category[] = [
-  { id: 'all', label: 'সব পণ্য', icon: 'grid', color: '#F0DFD2' },
-  { id: 'mushroom', label: 'মাশরুম', icon: 'mushroom', color: '#f1e8d9' },
-  { id: 'oil', label: 'তেল', icon: 'drop', color: '#f5edce' },
-  { id: 'spices', label: 'মসলা', icon: 'leaf', color: '#f5e4d7' },
-  { id: 'honey', label: 'মধু', icon: 'jar', color: '#f4ebd4' },
-  { id: 'pantry', label: 'চাল ও ডাল', icon: 'grain', color: '#EEE1CE' },
-];
+export async function getProducts(): Promise<StoreProduct[]> {
+  return (await loadCatalog()).products;
+}
 
-export const products: readonly Product[] = [
-  { id: 'mushroom', category: 'mushroom', name: 'অয়েস্টার মাশরুম', pack: '২৫০ গ্রাম', price: 120, badge: 'মাশরুম', keywords: 'মাসরুম মাশরুম oyster mushroom', description: 'ভাজি, স্যুপ বা সবজির সঙ্গে রান্না করার জন্য কোমল অয়েস্টার মাশরুম। ফ্রিজে রাখুন এবং রান্নার আগে পরিষ্কার করে নিন।' },
-  { id: 'oil', category: 'oil', name: 'ঘানির সরিষার তেল', pack: '১ লিটার', price: 390, badge: 'সরিষার তেল', keywords: 'সর্ষের তেল সর্সার তেল mustard oil', description: 'ভর্তা, ভাজি ও মাছের ঝোলে সরিষার পরিচিত ঘ্রাণ। বোতল বন্ধ করে শীতল ও শুকনো জায়গায় রাখুন।' },
-  { id: 'turmeric', category: 'spices', name: 'হলুদ গুঁড়া', pack: '২০০ গ্রাম', price: 145, keywords: 'turmeric spice', description: 'ডাল, মাছ বা তরকারিতে রং ও স্বাদের জন্য গুঁড়া হলুদ। শুকনো চামচ ব্যবহার করুন।' },
-  { id: 'honey', category: 'honey', name: 'সরিষা ফুলের মধু', pack: '৫০০ গ্রাম', price: 420, keywords: 'honey', description: 'চা, রুটি বা দইয়ের সঙ্গে পরিবেশনের জন্য সরিষা ফুলের মধু। স্বাভাবিকভাবে দানা বাঁধতে পারে।' },
-  { id: 'dal', category: 'pantry', name: 'সোনা মুগ ডাল', pack: '৫০০ গ্রাম', price: 140, keywords: 'dal lentil mung', description: 'ভুনা ডাল ও খিচুড়ির জন্য ছোট দানার মুগ ডাল। রান্নার আগে ধুয়ে নিন।' },
-  { id: 'rice', category: 'pantry', name: 'সুগন্ধি চিনিগুঁড়া চাল', pack: '১ কেজি', price: 185, keywords: 'rice চাল চিনিগুড়া', description: 'পোলাও, পায়েস ও উৎসবের রান্নার জন্য ছোট দানার সুগন্ধি চাল।' },
-];
+export async function getProductBySlug(slug: string): Promise<StoreProduct | null> {
+  return (await loadCatalog()).products.find((p) => p.slug === slug) ?? null;
+}
 
-const productMap = new Map(products.map((product) => [product.id, product]));
+export async function getCategories(): Promise<StoreCategory[]> {
+  return (await loadCatalog()).categories.map(({ slug, name }) => ({ slug, name }));
+}
 
-export const getProduct = (id: string): Product | undefined => productMap.get(id);
-
-export const categoryLabel = (id: CategoryId): string =>
-  categories.find((category) => category.id === id)?.label ?? '';
-
-export const shippingFees = { dhaka: 70, outside: 130 } as const;
-export type DeliveryZone = keyof typeof shippingFees;
-
-export const MAX_QUANTITY = 99;
+export const getDeliveryZones = cache(async (): Promise<StoreDeliveryZone[]> => {
+  const zones = await withFallback(
+    'delivery zones',
+    () => fetchDeliveryZoneRecords(db),
+    async () => (await readDeliveryZonesFromJson()).filter((z) => z.active),
+  );
+  return zones.map(({ id, name, charge, freeDeliveryAbove }) => ({ id, name, charge, freeDeliveryAbove }));
+});

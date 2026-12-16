@@ -1,0 +1,30 @@
+{
+  "slug": "turmeric",
+  "name": "হলুদ গুঁড়া",
+  "description": "ডাল, মাছ বা তরকারিতে রং ও স্বাদের জন্য গুঁড়া হলুদ। শুকনো চামচ ব্যবহার করুন।",
+  "category": "spices",
+  "sellingPrice": 145,
+  "compareAtPrice": null,
+  "avgCostPrice": 0,
+  "stockQty": 0,
+  "lowStockThreshold": 5,
+  "packSize": "২০০ গ্রাম",
+  "badge": null,
+  "keywords": "turmeric spice",
+  "sortOrder": 3,
+  "active": true,
+  "images": [
+    {
+      "url": "/assets/turmeric.webp",
+      "isPrimary": true
+    },
+    {
+      "url": "/assets/turmeric-angle.webp",
+      "isPrimary": false
+    },
+    {
+      "url": "/assets/turmeric-detail.webp",
+      "isPrimary": false
+    }
+  ]
+}

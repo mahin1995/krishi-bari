@@ -1,7 +1,6 @@
-const numberFormat = new Intl.NumberFormat('bn-BD');
+const numberFormat = new Intl.NumberFormat('bn-BD', { maximumFractionDigits: 2 });
 
 export const bnNumber = (n: number): string => numberFormat.format(n);
 export const money = (n: number): string => '৳' + bnNumber(n);
 
-export const imagePath = (name: string): string => `/assets/${name}.webp`;
-export const productPath = (id: string): string => `/products/${encodeURIComponent(id)}`;
+export const productPath = (slug: string): string => `/products/${encodeURIComponent(slug)}`;

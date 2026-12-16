@@ -1,0 +1,32 @@
+[
+  {
+    "slug": "mushroom",
+    "name": "মাশরুম",
+    "active": true,
+    "sortOrder": 1
+  },
+  {
+    "slug": "oil",
+    "name": "তেল",
+    "active": true,
+    "sortOrder": 2
+  },
+  {
+    "slug": "spices",
+    "name": "মসলা",
+    "active": true,
+    "sortOrder": 3
+  },
+  {
+    "slug": "honey",
+    "name": "মধু",
+    "active": true,
+    "sortOrder": 4
+  },
+  {
+    "slug": "pantry",
+    "name": "চাল ও ডাল",
+    "active": true,
+    "sortOrder": 5
+  }
+]

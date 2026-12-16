@@ -2,8 +2,12 @@ import Image from 'next/image';
 import { Catalog } from '@/components/Catalog';
 import { Icon } from '@/components/Icon';
 import { VideoSection } from '@/components/VideoSection';
+import { getCategories, getProducts } from '@/lib/products';
 
-export default function HomePage() {
+export const revalidate = 300;
+
+export default async function HomePage() {
+  const [products, categories] = await Promise.all([getProducts(), getCategories()]);
   return (
     <main>
       <div className="shell hero-shell">
@@ -26,9 +30,9 @@ export default function HomePage() {
         </div>
       </div>
 
-      <Catalog />
+      <Catalog products={products} categories={categories} />
 
-      <VideoSection videoId="qSIAsoTUgsU" title="কৃষি বাড়ির ভিডিও" />
+      <VideoSection videoId="qSIAsoTUgsU" title="কৃষি বাড়ির বিজ্ঞাপন ভিডিও" />
 
       <section className="shell about-section" id="about">
         <div className="about-inner">
