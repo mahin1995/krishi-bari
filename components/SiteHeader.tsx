@@ -27,12 +27,13 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="shell header-inner">
         <Link className="brand brand-frame" href="/" aria-label="কৃষি বাড়ি, প্রচ্ছদ">
-          <Image className="brand-mark" src="/assets/krishi-bari-logo.webp" alt="" width={114} height={76} priority />
+          <Image className="brand-mark" src="/assets/krishi-bari-logo.webp" alt="" width={63} height={80} priority />
         </Link>
         <nav aria-label="মূল মেনু">
           <Link className={isHome ? 'nav-active' : undefined} href="/">প্রচ্ছদ</Link>
           <Link href="/#products">সকল পণ্য</Link>
           <Link href="/#categories">ক্যাটাগরি</Link>
+          <Link href="/#video">ভিডিও</Link>
           <Link href="/#about">আমাদের কথা</Link>
         </nav>
         <div className="header-actions">

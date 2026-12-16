@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import { Catalog } from '@/components/Catalog';
 import { Icon } from '@/components/Icon';
+import { VideoSection } from '@/components/VideoSection';
 
 export default function HomePage() {
   return (
@@ -27,9 +28,11 @@ export default function HomePage() {
 
       <Catalog />
 
+      <VideoSection videoId="qSIAsoTUgsU" title="কৃষি বাড়ির ভিডিও" />
+
       <section className="shell about-section" id="about">
         <div className="about-inner">
-          <span className="brand-frame"><Image src="/assets/krishi-bari-logo.webp" width={90} height={60} alt="" /></span>
+          <span className="brand-frame about-logo"><Image src="/assets/krishi-bari-logo.webp" width={95} height={120} alt="" /></span>
           <div>
             <div className="eyebrow"><span></span> আমাদের কথা</div>
             <h2>দেশি কৃষিপণ্য, এক ঠিকানায়</h2>

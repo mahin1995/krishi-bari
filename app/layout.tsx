@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: 'কৃষি বাড়ি — দেশি কৃষিপণ্যের দোকান', template: '%s — কৃষি বাড়ি' },
   description: 'কৃষি বাড়িতে খুঁজে নিন মাশরুম, সরিষার তেল ও দেশি কৃষিপণ্য।',
-  icons: { icon: { url: '/assets/krishi-bari-icon.png', type: 'image/png', sizes: '64x64' } },
+  icons: { icon: { url: '/assets/krishi-bari-icon.png', type: 'image/png', sizes: '128x128' } },
 };
 
 export const viewport: Viewport = { themeColor: '#8E3E2B' };
