@@ -13,7 +13,7 @@ Next.js (App Router, TypeScript) storefront + admin panel on Neon PostgreSQL.
 ## Database
 
 ```bash
-npm run db:migrate   # apply db/schema.sql (idempotent)
+npm run db:migrate   # apply db/schema.sql + pending one-time migrations (also runs on every `npm run build`)
 npm run db:seed      # upsert data/*.json into the DB (idempotent; never overwrites stock)
 npm run db:check     # connection, server time, existing / missing tables
 npm run admin:dummy     # dummy login: admin@krishibari.local / admin12345 (random password on Neon)
@@ -42,3 +42,16 @@ Health check: `GET /api/health/db` → `{ status, serverTime, latencyMs, error? 
 ## Admin
 
 `/admin` — protected by `proxy.ts` plus a server-side check in every page and action.
+
+## Deploy migrations (run once)
+
+`npm run build` first runs `scripts/deploy-migrate.ts` (skipped when `DATABASE_URL` is unset):
+
+1. Applies `db/schema.sql` (idempotent `CREATE ... IF NOT EXISTS`).
+2. Runs each pending migration exactly once and records it in `schema_migrations`:
+   - `db/migrations/001_seed_admin.sql` — first admin (`admin@krishibari.local`), `ON CONFLICT DO NOTHING`.
+   - `002_seed_catalog` — imports `data/products/*.json` into the DB.
+
+Everything runs in one transaction under an advisory lock, so concurrent builds are safe and a failure
+rolls back and fails the build. On Vercel, `DATABASE_URL` must be available to the **build** step.
+Add new one-time SQL as `db/migrations/NNN_name.sql`; never edit one that has already run.
