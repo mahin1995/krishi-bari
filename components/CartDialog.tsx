@@ -57,7 +57,7 @@ export function CartDialog() {
           <Icon name="close" />
         </button>
       </div>
-      <div>
+      <div className="drawer-body">
         {view.kind === 'cart' && <CartView />}
         {view.kind === 'checkout' && <CheckoutView directItems={view.directItems} />}
         {view.kind === 'done' && <DoneView orderId={view.orderId} items={view.items} total={view.total} />}

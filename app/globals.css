@@ -100,7 +100,7 @@ dialog::backdrop{background:#2A1712A8}
 .drawer-header h2{font-size:32px;line-height:1.18}
 .cart-dialog{position:fixed;inset:0 0 0 auto;margin:0;width:min(470px,100%);height:100%;max-height:none;max-width:none;padding:0;border-radius:18px 0 0 18px}
 .drawer-header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:20px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
-#cart-content{padding:20px 22px}
+.drawer-body{padding:20px 22px}
 .cart-lines{display:grid;gap:12px;margin-bottom:20px}
 .cart-line{display:grid;grid-template-columns:68px 1fr auto;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:12px}
 .cart-line img{width:68px;height:58px;border-radius:8px}
