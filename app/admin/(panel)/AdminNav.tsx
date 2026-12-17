@@ -11,21 +11,28 @@ const O: readonly Role[] = ['OWNER'];
 
 type NavLink = [href: string, label: string, icon: AdminIconName, roles: readonly Role[]];
 const GROUPS: { title: string; links: NavLink[] }[] = [
+  { title: 'শুরু', links: [['/admin', 'ড্যাশবোর্ড', 'dashboard', M]] },
   {
-    title: 'বিক্রি',
+    title: 'কেনা-বেচা',
     links: [
-      ['/admin', 'ড্যাশবোর্ড', 'dashboard', M], ['/admin/orders', 'অর্ডার', 'orders', ALL], ['/admin/products', 'পণ্য', 'products', M],
-      ['/admin/wholesale', 'পাইকারি বিক্রি', 'handshake', M], ['/admin/promos', 'অফার ও কুপন', 'gift', M],
+      ['/admin/orders', 'অনলাইন অর্ডার', 'orders', ALL], ['/admin/wholesale', 'পাইকারি বিক্রি', 'handshake', M],
+      ['/admin/purchases', 'মাল কেনা', 'purchase', M], ['/admin/promos', 'অফার ও কুপন', 'gift', M],
     ],
   },
   {
-    title: 'স্টক ও খরচ',
+    title: 'মালপত্র',
     links: [
-      ['/admin/inventory', 'স্টক', 'stock', M], ['/admin/purchases', 'ক্রয় (কেনা)', 'purchase', M],
-      ['/admin/production', 'নিজস্ব উৎপাদন', 'production', M], ['/admin/damages', 'নষ্ট মাল', 'broken', M], ['/admin/expenses', 'অন্যান্য খরচ', 'expense', M],
+      ['/admin/inventory', 'স্টক (সব মাল)', 'stock', M], ['/admin/production', 'নিজে তৈরি (উৎপাদন)', 'production', M],
+      ['/admin/damages', 'নষ্ট মাল', 'broken', M], ['/admin/products', 'পণ্যের তালিকা', 'products', M],
     ],
   },
-  { title: 'হিসাব', links: [['/admin/cash', 'ক্যাশ বই', 'money', M], ['/admin/reports', 'মাসিক রিপোর্ট', 'report', M], ['/admin/months', 'মাস বন্ধ', 'lock', M]] },
+  {
+    title: 'টাকার হিসাব',
+    links: [
+      ['/admin/cash', 'ক্যাশ বই', 'money', M], ['/admin/expenses', 'অন্যান্য খরচ', 'expense', M],
+      ['/admin/reports', 'মাসিক রিপোর্ট', 'report', M], ['/admin/months', 'মাস বন্ধ', 'lock', M],
+    ],
+  },
   {
     title: 'সেটিংস',
     links: [

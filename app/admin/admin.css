@@ -245,3 +245,4 @@ details.table-view summary{cursor:pointer;color:var(--a-muted);font-size:13.5px;
 .promo-preview img{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--a-line)}
 .coupon-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;letter-spacing:.04em;background:var(--a-gold-soft);border:1px dashed var(--a-gold);border-radius:8px;padding:2px 8px}
 .kpi-link{color:inherit;text-decoration:none;display:block}.kpi-link:hover .kpi{border-color:var(--a-accent)}
+.tabs .tab-hint{font-weight:500;font-size:12.5px;opacity:.75}
