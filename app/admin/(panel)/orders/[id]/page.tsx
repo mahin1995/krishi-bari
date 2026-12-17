@@ -13,7 +13,17 @@ import { TRANSITIONS } from '@/lib/services/orders';
 import { getOrderRefunds } from '@/lib/services/refunds';
 import { dhakaToday } from '@/lib/services/reports';
 
-const LABEL = { CONFIRMED: 'নিশ্চিত করুন (মাল বুক হবে)', SHIPPED: 'পাঠানো হয়েছে', DELIVERED: 'ডেলিভারি হয়েছে (স্টক কমবে, টাকা ক্যাশে)', CANCELLED: 'অর্ডার বাতিল', PENDING: '' } as const;
+const LABEL = { CONFIRMED: '✓ নিশ্চিত করুন', SHIPPED: '🚚 পাঠানো হয়েছে', DELIVERED: '✓ ডেলিভারি হয়েছে — অর্ডার সম্পূর্ণ', CANCELLED: 'অর্ডার বাতিল', PENDING: '' } as const;
+
+/** What to do now, per status. */
+const HINT = {
+  PENDING: 'ক্রেতাকে ফোন করে অর্ডারটা নিশ্চিত করুন। নিশ্চিত করলে মাল বুক হবে (স্টক থেকে আলাদা রাখা হবে)।',
+  CONFIRMED: 'মাল প্যাক করে কুরিয়ার বা ডেলিভারিম্যানকে দিলে "পাঠানো হয়েছে" চাপুন।',
+  SHIPPED: 'ক্রেতা মাল আর টাকা বুঝিয়ে দিলে "ডেলিভারি হয়েছে" চাপুন। তখন স্টক কমবে আর টাকা ক্যাশ বইয়ে ঢুকবে। কুরিয়ার মাল ফেরত আনলে বাতিল করুন।',
+  DELIVERED: 'অর্ডার সম্পূর্ণ। স্টক কমেছে আর টাকা ক্যাশ বইয়ে ঢুকেছে।',
+  CANCELLED: 'অর্ডারটা বাতিল হয়েছে। বুক করা মাল আবার বিক্রির জন্য খালি হয়েছে।',
+} as const;
+const STEPS = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'] as const;
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await requireRole(EVERYONE);
@@ -30,24 +40,39 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <PageHeader icon="orders" title={<>অর্ডার #{order.id} <span className={`badge ${order.status}`}>{ORDER_STATUS_LABELS[order.status]}</span></>} subtitle={dateTime(order.createdAt)}>
         <Link className="btn ghost" href="/admin/orders">← সব অর্ডার</Link>
       </PageHeader>
+      {order.status !== 'CANCELLED' && (
+        <ol className="order-steps" aria-label="অর্ডারের ধাপ">
+          {STEPS.map((st, i) => {
+            const at = STEPS.indexOf(order.status as (typeof STEPS)[number]);
+            const when = [order.createdAt, order.confirmedAt, order.shippedAt, order.deliveredAt][i];
+            const cls = i < at || order.status === 'DELIVERED' ? 'done' : i === at ? 'current' : '';
+            return <li key={st} className={cls} aria-current={i === at ? 'step' : undefined}>{ORDER_STATUS_LABELS[st]}{when && <small>{dateTime(when)}</small>}</li>;
+          })}
+        </ol>
+      )}
+      <section className={`card next-step${order.status === 'DELIVERED' ? ' done' : order.status === 'CANCELLED' ? ' cancel' : ''}`}>
+        <h2>{next.length > 0 ? 'পরের ধাপ' : 'অবস্থা'}</h2>
+        <p className="muted">{HINT[order.status]}</p>
+        {next.length > 0 && (
+          <ActionForm action={changeOrderStatusAction} className="form-actions">
+            <input type="hidden" name="id" value={order.id} />
+            {next.map((s) => (
+              <SubmitButton key={s} name="status" value={s} className={s === 'CANCELLED' ? 'btn danger' : 'btn primary'}>{LABEL[s]}</SubmitButton>
+            ))}
+          </ActionForm>
+        )}
+        {canRefund && <p className="small" style={{ marginTop: 8 }}><a href="#refund">টাকা বা মাল ফেরত দিতে হলে নিচে রিফান্ড অংশ দেখুন ↓</a></p>}
+      </section>
       <div className="grid-2">
         <section className="card">
           <h2>ক্রেতা</h2>
           <p><strong>{order.customer}</strong><br /><a href={`tel:${order.phone}`}>{order.phone}</a><br />{order.address}</p>
           <p className="muted">এলাকা: {order.zone}</p>
-          <h2>সময়রেখা</h2>
+          {order.status === 'CANCELLED' && <><h2>সময়রেখা</h2>
           <p className="muted">
             অর্ডার হয়েছে {dateTime(order.createdAt)}<br />নিশ্চিত {dateTime(order.confirmedAt)}<br />পাঠানো {dateTime(order.shippedAt)}<br />
             ডেলিভারি {dateTime(order.deliveredAt)}{order.cancelledAt && <><br />বাতিল {dateTime(order.cancelledAt)}</>}
-          </p>
-          {next.length > 0 && (
-            <ActionForm action={changeOrderStatusAction} className="form-actions">
-              <input type="hidden" name="id" value={order.id} />
-              {next.map((s) => (
-                <SubmitButton key={s} name="status" value={s} className={s === 'CANCELLED' ? 'btn danger' : 'btn primary'}>{LABEL[s]}</SubmitButton>
-              ))}
-            </ActionForm>
-          )}
+          </p></>}
         </section>
         <section>
           <div className="table-wrap">
