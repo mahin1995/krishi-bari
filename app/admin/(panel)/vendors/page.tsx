@@ -5,7 +5,7 @@ import { MANAGEMENT } from '@/lib/auth/roles';
 import { requireRole } from '@/lib/auth/session';
 import { listVendors } from '@/lib/services/catalog-admin';
 
-export const metadata = { title: 'সরবরাহকারী' };
+export const metadata = { title: 'সরবরাহকারী ও ক্রেতা' };
 
 type Vendor = Awaited<ReturnType<typeof listVendors>>[number];
 
@@ -26,7 +26,7 @@ export default async function VendorsPage() {
   const vendors = await listVendors();
   return (
     <>
-      <PageHeader icon="vendor" title="সরবরাহকারী" subtitle="যাঁদের কাছ থেকে মাল কেনেন তাঁদের তালিকা। ক্রয় লেখার আগে এখানে যোগ করুন।" />
+      <PageHeader icon="vendor" title="সরবরাহকারী ও ক্রেতা" subtitle="যাঁদের কাছ থেকে মাল কেনেন আর যে দোকান/ব্যবসায়ীর কাছে পাইকারি বেচেন, তাঁদের তালিকা।" />
       <ActionForm action={saveVendorAction} className="card" resetOnSuccess>
         <h2>নতুন সরবরাহকারী</h2>
         <VendorFields />
@@ -38,7 +38,7 @@ export default async function VendorsPage() {
             <VendorFields v={v} />
             <div className="form-actions">
               <SubmitButton className="btn">সংরক্ষণ</SubmitButton>
-              <span className="muted">{v.purchases}টি ক্রয়</span>
+              <span className="muted">{v.purchases}টি লেনদেন</span>
             </div>
           </ActionForm>
           {v.purchases === 0 && (

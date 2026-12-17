@@ -41,7 +41,8 @@ export async function saveZone(id: number | null, d: { name: string; charge: num
 // ---- Vendors ----
 export const listVendors = () =>
   db.query<{ id: number; name: string; phone: string | null; address: string | null; note: string | null; purchases: number }>(
-    `SELECT v.id, v.name, v.phone, v.address, v.note, count(p.id)::int AS purchases
+    `SELECT v.id, v.name, v.phone, v.address, v.note,
+            (count(p.id) + (SELECT count(*) FROM wholesale_sales ws WHERE ws.vendor_id = v.id))::int AS purchases
        FROM vendors v LEFT JOIN purchases p ON p.vendor_id = v.id
       GROUP BY v.id ORDER BY v.name`,
   );

@@ -53,14 +53,27 @@ At least one active OWNER must always remain. Users are deactivated, never delet
 
 ### Stock and cost
 
-- Stock goes **up** by a purchase (bought in) or an in-house production entry, **down** when an order is confirmed.
+- Stock goes **up** by a purchase (bought in), an in-house production entry or a refund with goods back in good condition.
+- Orders: **confirm** books the stock (checked against stock − units booked by other confirmed orders, rows locked);
+  **delivered** takes it out, fixes the unit cost and the money enters the cash book; cancel (also after shipping)
+  only puts back what actually left (`orders.stock_deducted`).
+- Stock also goes **down** by **damage** (loss at average cost, own line in reports) and **wholesale** sales to other
+  businesses (revenue + cost, cash in; cannot sell units booked for online orders). The stock page's count correction
+  takes only a quantity and a reason.
 - Average cost = weighted average of everything in stock; sales don't change it.
 - **In-house production (monthly pool):** a production entry adds stock at an *estimated* unit cost
   (last closed month's actual, else the current average). Actual production costs are entered by
   category during the month; cost without a product is shared by produced qty.
   `production adjustment = actual production cost − estimated value added to stock` is charged to the period,
-  so `net profit = revenue − COGS − production adjustment − other expenses`.
-- **Soft delete:** wrong purchases, production entries/costs and expenses are marked deleted with a
+  so `net profit = revenue − COGS − production adjustment − damage − other expenses`, where
+  `revenue = online sales − coupon discounts + wholesale − refunds` and refunded goods put back in stock leave COGS.
+- **Refunds** (delivered orders only, partial, repeatable): money back ≤ total − earlier refunds; each returned unit is
+  either back to stock or damaged. Dated on the refund day.
+- **Cash book** is read from the source tables (delivered orders incl. delivery charge, wholesale, refunds, purchases,
+  expenses, production costs) plus hand-written entries (opening balance, owner deposit/withdrawal). Assumes cash.
+- **Offers:** coupon codes (percent or fixed, minimum order, cap, dates, usage limit, locked row at checkout) and a
+  storefront pop-up (newest running offer, shown once a day per visitor, can show a coupon).
+- **Soft delete:** wrong purchases, production entries/costs, expenses, damage, wholesale sales, refunds and cash entries are marked deleted with a
   reason and user; stock and average cost are reversed exactly. Not possible once that stock was sold.
 - **Month close (OWNER):** only for finished months. Locks every entry dated in the month
   (advisory lock, so nothing slips in during the close), fixes each product's actual unit cost

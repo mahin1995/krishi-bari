@@ -11,19 +11,25 @@ const O: readonly Role[] = ['OWNER'];
 
 type NavLink = [href: string, label: string, icon: AdminIconName, roles: readonly Role[]];
 const GROUPS: { title: string; links: NavLink[] }[] = [
-  { title: 'বিক্রি', links: [['/admin', 'ড্যাশবোর্ড', 'dashboard', M], ['/admin/orders', 'অর্ডার', 'orders', ALL], ['/admin/products', 'পণ্য', 'products', M]] },
+  {
+    title: 'বিক্রি',
+    links: [
+      ['/admin', 'ড্যাশবোর্ড', 'dashboard', M], ['/admin/orders', 'অর্ডার', 'orders', ALL], ['/admin/products', 'পণ্য', 'products', M],
+      ['/admin/wholesale', 'পাইকারি বিক্রি', 'handshake', M], ['/admin/promos', 'অফার ও কুপন', 'gift', M],
+    ],
+  },
   {
     title: 'স্টক ও খরচ',
     links: [
       ['/admin/inventory', 'স্টক', 'stock', M], ['/admin/purchases', 'ক্রয় (কেনা)', 'purchase', M],
-      ['/admin/production', 'নিজস্ব উৎপাদন', 'production', M], ['/admin/expenses', 'অন্যান্য খরচ', 'expense', M],
+      ['/admin/production', 'নিজস্ব উৎপাদন', 'production', M], ['/admin/damages', 'নষ্ট মাল', 'broken', M], ['/admin/expenses', 'অন্যান্য খরচ', 'expense', M],
     ],
   },
-  { title: 'হিসাব', links: [['/admin/reports', 'মাসিক রিপোর্ট', 'report', M], ['/admin/months', 'মাস বন্ধ', 'lock', M]] },
+  { title: 'হিসাব', links: [['/admin/cash', 'ক্যাশ বই', 'money', M], ['/admin/reports', 'মাসিক রিপোর্ট', 'report', M], ['/admin/months', 'মাস বন্ধ', 'lock', M]] },
   {
     title: 'সেটিংস',
     links: [
-      ['/admin/vendors', 'সরবরাহকারী', 'vendor', M], ['/admin/delivery-zones', 'ডেলিভারি এলাকা', 'truck', M],
+      ['/admin/vendors', 'সরবরাহকারী ও ক্রেতা', 'vendor', M], ['/admin/delivery-zones', 'ডেলিভারি এলাকা', 'truck', M],
       ['/admin/categories', 'ক্যাটাগরি', 'tag', M], ['/admin/users', 'ইউজার ও ভূমিকা', 'users', O], ['/admin/account', 'আমার অ্যাকাউন্ট', 'user', ALL],
     ],
   },

@@ -14,6 +14,11 @@ import { db, UserFacingError } from '@/lib/db';
 import { catalogChanged } from '@/lib/revalidate';
 import * as catalog from '@/lib/services/catalog-admin';
 import { adjustStock, deletePurchase, recordPurchase } from '@/lib/services/inventory';
+import * as cash from '@/lib/services/cash';
+import * as coupons from '@/lib/services/coupons';
+import * as promos from '@/lib/services/promos';
+import * as refunds from '@/lib/services/refunds';
+import * as stockOut from '@/lib/services/stock-out';
 import { closeMonth, reopenMonth } from '@/lib/services/months';
 import { changeOrderStatus, ORDER_STATUSES } from '@/lib/services/orders';
 import * as production from '@/lib/services/production';
@@ -218,12 +223,159 @@ export async function deletePurchaseAction(_prev: ActionState, fd: FormData): Pr
 
 export async function adjustStockAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return adminAction(async () => {
-    const delta = z.coerce.number().int().parse(str(fd, 'delta'));
-    const unitCost = str(fd, 'unitCost') === undefined ? null : zMoney.parse(str(fd, 'unitCost'));
-    await adjustStock(idFrom(fd), delta, str(fd, 'note') ?? null, delta > 0 ? unitCost : null);
+    const delta = z.coerce.number({ error: 'পরিমাণ দিন' }).int('পূর্ণ সংখ্যা দিন').parse(str(fd, 'delta'));
+    const reason = z.string({ error: 'কারণ লিখুন' }).trim().min(2, 'কারণ লিখুন').max(200).parse(str(fd, 'note'));
+    await adjustStock(idFrom(fd), delta, reason);
     await catalogChanged();
     revalidatePath('/admin', 'layout');
-    return 'স্টক সমন্বয় হয়েছে';
+    return 'স্টক গণনা ঠিক করা হয়েছে';
+  });
+}
+
+// ---------------------------------------------------------------- stock out: damage and wholesale
+export async function recordDamageAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const d = z.object({ productId: zId, qty: z.coerce.number().int().min(1, 'পরিমাণ দিন').max(1_000_000), date: zDate, reason: zReason })
+      .parse({ productId: fd.get('productId'), qty: str(fd, 'qty'), date: str(fd, 'date'), reason: fd.get('reason') ?? undefined });
+    await stockOut.recordDamage(d, user.id);
+    await catalogChanged();
+    revalidatePath('/admin', 'layout');
+    return 'নষ্ট মাল লেখা হয়েছে; স্টক থেকে বাদ গেছে';
+  });
+}
+
+export async function deleteDamageAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    await stockOut.deleteDamage(idFrom(fd), reasonFrom(fd), user.id);
+    await catalogChanged();
+    revalidatePath('/admin', 'layout');
+    return 'এন্ট্রি মুছে ফেলা হয়েছে; মাল স্টকে ফিরেছে';
+  });
+}
+
+export async function recordWholesaleAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const productIds = fd.getAll('productId').map(String);
+    const qtys = fd.getAll('qty').map(String);
+    const prices = fd.getAll('price').map(String);
+    const lines = z.array(z.object({ productId: zId, qty: z.coerce.number().int().min(1).max(1_000_000), unitPrice: zMoney }))
+      .min(1, 'অন্তত একটি পণ্য যোগ করুন')
+      .parse(productIds.map((productId, i) => ({ productId, qty: qtys[i], unitPrice: prices[i] })).filter((l) => l.productId !== ''));
+    const id = await stockOut.recordWholesale({ vendorId: idFrom(fd, 'vendorId'), date: zDate.parse(str(fd, 'date')), note: str(fd, 'note') ?? null, lines }, user.id);
+    await catalogChanged();
+    revalidatePath('/admin', 'layout');
+    return `পাইকারি বিক্রি #${id} সংরক্ষণ হয়েছে; স্টক কমেছে, টাকা ক্যাশে ঢুকেছে`;
+  });
+}
+
+export async function deleteWholesaleAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    await stockOut.deleteWholesale(idFrom(fd), reasonFrom(fd), user.id);
+    await catalogChanged();
+    revalidatePath('/admin', 'layout');
+    return 'বিক্রি মুছে ফেলা হয়েছে; মাল স্টকে ফিরেছে';
+  });
+}
+
+// ---------------------------------------------------------------- refunds
+export async function createRefundAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const orderId = idFrom(fd, 'orderId');
+    const lines: refunds.RefundLine[] = [];
+    for (const [key, value] of fd.entries()) {
+      const m = /^(good|bad)_(\d+)$/.exec(key);
+      if (!m || typeof value !== 'string' || value.trim() === '') continue;
+      const qty = z.coerce.number().int('পূর্ণ সংখ্যা দিন').min(0).max(1_000_000).parse(value);
+      if (qty > 0) lines.push({ productId: Number(m[2]), qty, restock: m[1] === 'good' });
+    }
+    const amount = str(fd, 'amount') === undefined ? 0 : zMoney.parse(str(fd, 'amount'));
+    await refunds.createRefund({ orderId, date: zDate.parse(str(fd, 'date')), amount, reason: reasonFrom(fd), lines }, user.id);
+    await catalogChanged();
+    revalidatePath('/admin', 'layout');
+    return `রিফান্ড সংরক্ষণ হয়েছে: ৳${amount} ফেরত${lines.some((l) => l.restock) ? '; ভালো মাল স্টকে ফিরেছে' : ''}`;
+  });
+}
+
+export async function deleteRefundAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    await refunds.deleteRefund(idFrom(fd), reasonFrom(fd), user.id);
+    await catalogChanged();
+    revalidatePath('/admin', 'layout');
+    return 'রিফান্ড মুছে ফেলা হয়েছে';
+  });
+}
+
+// ---------------------------------------------------------------- cash book
+export async function addCashEntryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const d = z.object({
+      date: zDate, direction: z.enum(['IN', 'OUT']), amount: zMoney.refine((n) => n > 0, 'টাকার পরিমাণ দিন'),
+      note: z.string({ error: 'বিবরণ লিখুন' }).trim().min(2, 'বিবরণ লিখুন').max(300),
+    }).parse({ date: str(fd, 'date'), direction: fd.get('direction'), amount: str(fd, 'amount'), note: str(fd, 'note') });
+    await cash.addCashEntry(d, user.id);
+    revalidatePath('/admin', 'layout');
+    return d.direction === 'IN' ? 'ক্যাশে জমা লেখা হয়েছে' : 'ক্যাশ থেকে খরচ/উত্তোলন লেখা হয়েছে';
+  });
+}
+
+export async function deleteCashEntryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    await cash.deleteCashEntry(idFrom(fd), reasonFrom(fd), user.id);
+    revalidatePath('/admin', 'layout');
+    return 'এন্ট্রি মুছে ফেলা হয়েছে';
+  });
+}
+
+// ---------------------------------------------------------------- offers: coupons and pop-up
+const zOptDate = (fd: FormData, key: string) => (str(fd, key) ? zDate.parse(str(fd, key)) : null);
+
+export async function saveCouponAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async () => {
+    const d = z.object({
+      code: z.string({ error: 'কোড দিন' }).trim().toUpperCase().regex(/^[A-Z0-9_-]{3,30}$/, 'কোড ৩–৩০ অক্ষরের: ইংরেজি অক্ষর, সংখ্যা, - বা _'),
+      kind: z.enum(['PERCENT', 'FIXED']),
+      value: zMoney.refine((n) => n > 0, 'ছাড়ের পরিমাণ দিন'),
+      minOrder: zMoney.default(0),
+      maxDiscount: zMoney.nullable(),
+      usageLimit: z.coerce.number().int().min(1, 'ব্যবহার সীমা অন্তত ১').nullable(),
+    }).parse({
+      code: str(fd, 'code') ?? '', kind: fd.get('kind'), value: str(fd, 'value'), minOrder: str(fd, 'minOrder'),
+      maxDiscount: str(fd, 'maxDiscount') ?? null, usageLimit: str(fd, 'usageLimit') ?? null,
+    });
+    await coupons.saveCoupon(optionalId(fd), { ...d, startsOn: zOptDate(fd, 'startsOn'), endsOn: zOptDate(fd, 'endsOn'), active: bool(fd, 'active') });
+    revalidatePath('/admin/promos');
+    revalidatePath('/', 'layout');
+    return `কুপন ${d.code} সংরক্ষণ হয়েছে`;
+  });
+}
+
+export async function savePromoAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async () => {
+    const d = z.object({
+      title: z.string({ error: 'শিরোনাম দিন' }).trim().min(2, 'শিরোনাম দিন').max(120),
+      body: z.string().max(600).nullable(),
+      buttonText: z.string().max(40).nullable(),
+      buttonLink: z.string().max(300).refine((v) => /^(\/|https?:\/\/)/.test(v), 'লিংক / বা https:// দিয়ে শুরু হবে').nullable(),
+      couponId: zId.nullable(),
+    }).parse({
+      title: str(fd, 'title'), body: str(fd, 'body') ?? null, buttonText: str(fd, 'buttonText') ?? null,
+      buttonLink: str(fd, 'buttonLink') ?? null, couponId: str(fd, 'couponId') ?? null,
+    });
+    const file = fd.get('image');
+    const image = file instanceof File && file.size > 0 ? file : null;
+    await promos.savePromo(optionalId(fd), { ...d, startsOn: zOptDate(fd, 'startsOn'), endsOn: zOptDate(fd, 'endsOn'), active: bool(fd, 'active') }, image, bool(fd, 'removeImage'));
+    revalidatePath('/admin/promos');
+    revalidatePath('/', 'layout');
+    return 'অফার সংরক্ষণ হয়েছে; ওয়েবসাইটে কয়েক মিনিটের মধ্যে দেখা যাবে';
+  });
+}
+
+export async function deletePromoAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async () => {
+    await promos.deletePromo(idFrom(fd));
+    revalidatePath('/admin/promos');
+    revalidatePath('/', 'layout');
+    return 'অফার মুছে ফেলা হয়েছে';
   });
 }
 
