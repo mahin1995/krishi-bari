@@ -2,6 +2,7 @@
 
 import { createContext, useActionState, useContext, useEffect, useRef, useTransition, type FormEvent, type ReactNode } from 'react';
 import type { ActionState } from '@/lib/admin/action';
+import { attachBanglaValidation } from '@/lib/admin/bn-validity';
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
@@ -20,8 +21,24 @@ export function ActionForm({ action, children, className, confirm, resetOnSucces
   const formRef = useRef<HTMLFormElement>(null);
   const pending = actionPending || transitionPending;
 
+  useEffect(() => (formRef.current ? attachBanglaValidation(formRef.current) : undefined), []);
+
+  // A server-side error about one field: mark it and put the cursor there.
   useEffect(() => {
-    if (state?.ok && resetOnSuccess) formRef.current?.reset();
+    if (!state || state.ok || !state.field || !formRef.current) return;
+    const el = formRef.current.elements.namedItem(state.field);
+    const field = el instanceof RadioNodeList ? el[0] : el;
+    if (field instanceof HTMLElement && field.getAttribute('type') !== 'hidden') {
+      field.setAttribute('aria-invalid', 'true');
+      field.focus({ preventScroll: false });
+    }
+  }, [state]);
+
+  useEffect(() => {
+    if (!state?.ok) return;
+    // Lets client-side helpers inside the form (e.g. the image cropper) clear their own state.
+    formRef.current?.dispatchEvent(new Event('action-success'));
+    if (resetOnSuccess) formRef.current?.reset();
   }, [state, resetOnSuccess]);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {

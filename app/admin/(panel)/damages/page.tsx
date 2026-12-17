@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { deleteDamageAction, recordDamageAction } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { ClosedMonthNote, MonthPicker } from '@/components/admin/MonthPicker';
@@ -28,9 +27,7 @@ export default async function DamagesPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader icon="broken" title="নষ্ট মাল" subtitle="পচে যাওয়া, ভেঙে যাওয়া, মেয়াদ শেষ: যে মাল আর বিক্রি হবে না। স্টক থেকে বাদ যায়, খরচ ক্ষতি হিসেবে রিপোর্টে আসে।">
-        <Link className="btn ghost" href="/admin/inventory">← স্টক</Link>
-      </PageHeader>
+      <PageHeader icon="broken" title="নষ্ট মাল" subtitle="পচে যাওয়া, ভেঙে যাওয়া, মেয়াদ শেষ: যে মাল আর বিক্রি হবে না। স্টক থেকে বাদ যায়, খরচ ক্ষতি হিসেবে রিপোর্টে আসে।" />
       <MonthPicker month={month} />
       <ClosedMonthNote closed={closing.closed} />
       {!closing.closed && (

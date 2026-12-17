@@ -109,7 +109,7 @@ export function Catalog({ products, categories }: Props) {
             {filtered.map((product) => (
               <article className="product" key={product.slug}>
                 <Link className="product-image" href={productPath(product.slug)} aria-label={`${product.name} বিস্তারিত দেখুন`}>
-                  <Image src={product.images[0]} alt="" width={508} height={508} sizes="(max-width: 700px) 50vw, 300px" />
+                  <Image src={product.images[0]} alt="" width={1200} height={900} sizes="(max-width: 700px) 50vw, 300px" />
                   {product.badge && <span className="tag">{product.badge}</span>}
                 </Link>
                 <div className="product-info">

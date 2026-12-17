@@ -4,10 +4,13 @@ import { z, ZodError } from 'zod';
 import { MANAGEMENT, type Role } from '@/lib/auth/roles';
 import { requireAdmin, type AdminUser } from '@/lib/auth/session';
 import { UserFacingError } from '@/lib/db';
+import { bnErrorMap } from './bn-errors';
 
-z.config(z.locales.bn()); // zod validation messages in Bangla
+z.config(z.locales.bn()); // zod validation messages in Bangla…
+z.config({ customError: bnErrorMap }); // …in plain words for the common cases
 
-export type ActionState = { ok: true; message: string } | { ok: false; error: string } | null;
+/** `field` names the form input the error is about, so the form can highlight it. */
+export type ActionState = { ok: true; message: string } | { ok: false; error: string; field?: string } | null;
 
 const PG_MESSAGES: Record<string, string> = {
   '23505': 'এই নাম/মান আগেই ব্যবহার হয়েছে (একই হতে পারবে না)।',
@@ -17,9 +20,15 @@ const PG_MESSAGES: Record<string, string> = {
 
 /** Form field names shown in validation errors. */
 const FIELD_LABELS: Record<string, string> = {
-  name: 'নাম', email: 'ইমেইল', username: 'ইউজারনেম', password: 'পাসওয়ার্ড', amount: 'টাকার পরিমাণ', date: 'তারিখ', qty: 'পরিমাণ',
-  unitCost: 'প্রতি ইউনিট খরচ', buyingPrice: 'কেনা দাম', categoryId: 'খাত', productId: 'পণ্য', reason: 'কারণ',
-  slug: 'স্লাগ', charge: 'চার্জ', delta: 'পরিমাণ', month: 'মাস', role: 'ভূমিকা', vendorId: 'সরবরাহকারী',
+  name: 'নাম', email: 'ইমেইল', username: 'ইউজারনেম', password: 'পাসওয়ার্ড', current: 'বর্তমান পাসওয়ার্ড', confirm: 'পাসওয়ার্ড আবার',
+  amount: 'টাকার পরিমাণ', date: 'তারিখ', purchaseDate: 'তারিখ', startsOn: 'শুরুর তারিখ', endsOn: 'শেষের তারিখ', month: 'মাস',
+  qty: 'পরিমাণ', delta: 'পরিমাণ', openingQty: 'শুরুর স্টক', openingCost: 'শুরুর ক্রয়মূল্য',
+  unitCost: 'প্রতি ইউনিট খরচ', buyingPrice: 'কেনা দাম', price: 'বিক্রয় দাম', unitPrice: 'বিক্রয় দাম', sellingPrice: 'বিক্রয়মূল্য', compareAtPrice: 'আগের দাম',
+  categoryId: 'ক্যাটাগরি/খাত', productId: 'পণ্য', vendorId: 'সরবরাহকারী/ক্রেতা', orderId: 'অর্ডার', couponId: 'কুপন',
+  reason: 'কারণ', note: 'নোট', description: 'বিবরণ', title: 'শিরোনাম', body: 'বিবরণ', slug: 'স্লাগ', badge: 'ব্যাজ', keywords: 'খোঁজার শব্দ',
+  packSize: 'প্যাকের মাপ', lowStockThreshold: 'স্টক কমের সতর্কসীমা', sortOrder: 'ক্রম', charge: 'চার্জ', freeDeliveryAbove: 'ফ্রি ডেলিভারির সীমা',
+  role: 'ভূমিকা', phone: 'ফোন', address: 'ঠিকানা', code: 'কুপন কোড', kind: 'ধরন', value: 'ছাড়ের মান', minOrder: 'সর্বনিম্ন অর্ডার',
+  maxDiscount: 'সর্বোচ্চ ছাড়', usageLimit: 'ব্যবহারের সীমা', buttonText: 'বাটনের লেখা', buttonLink: 'বাটনের লিংক', direction: 'ধরন', status: 'অবস্থা',
 };
 
 /**
@@ -36,8 +45,11 @@ export async function adminAction(run: (user: AdminUser) => Promise<string | voi
     unstable_rethrow(error); // let redirect()/notFound() through
     if (error instanceof ZodError) {
       const issue = error.issues[0];
-      const field = issue.path.map(String).map((p) => FIELD_LABELS[p] ?? p).join(' › ');
-      return { ok: false, error: field ? `${field}: ${issue.message}` : issue.message };
+      const names = issue.path.filter((p): p is string => typeof p === 'string');
+      const label = names.map((p) => FIELD_LABELS[p]).filter(Boolean).join(' › ');
+      const row = issue.path.find((p) => typeof p === 'number');
+      const where = [typeof row === 'number' ? `${row + 1} নম্বর সারি` : '', label].filter(Boolean).join(' › ');
+      return { ok: false, error: where ? `${where}: ${issue.message}` : issue.message, field: names.at(-1) };
     }
     if (error instanceof UserFacingError) return { ok: false, error: error.message };
     const code = (error as { code?: string }).code;

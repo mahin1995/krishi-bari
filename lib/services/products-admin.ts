@@ -2,11 +2,13 @@ import 'server-only';
 import { z } from 'zod';
 import { bool, str, zId, zMoney } from '@/lib/admin/form';
 import { db, num, numOrNull, UserFacingError, withTransaction } from '@/lib/db';
+import { imageSize } from '@/lib/image-size';
+import { MAX_PRODUCT_IMAGES, PRODUCT_IMAGE } from '@/lib/product-image';
 import { getStorage } from '@/lib/storage';
 
 export const ProductFormSchema = z.object({
   name: z.string().min(1).max(200),
-  slug: z.string().max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'lower-case letters, digits and hyphens only'),
+  slug: z.string().max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'শুধু ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন (-) দিন, যেমন: mustard-oil'),
   description: z.string().max(5000).default(''),
   categoryId: zId.nullable(),
   sellingPrice: zMoney,
@@ -38,10 +40,20 @@ export function parseProductForm(fd: FormData): ProductForm {
 }
 
 export const imageFiles = (fd: FormData): File[] =>
-  fd.getAll('images').filter((f): f is File => f instanceof File && f.size > 0).slice(0, 8);
+  fd.getAll('images').filter((f): f is File => f instanceof File && f.size > 0).slice(0, MAX_PRODUCT_IMAGES);
+
+/** Product photos must be cropped to the shop's shape (the admin form crops them before upload). */
+async function assertProductShape(file: File) {
+  const size = imageSize(new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer()));
+  if (!size || !size.width || !size.height) throw new UserFacingError(`${file.name}: ছবির মাপ পড়া যায়নি`);
+  if (Math.abs(size.width / size.height - PRODUCT_IMAGE.ratio) > 0.02) {
+    throw new UserFacingError(`${file.name}: ছবি ${PRODUCT_IMAGE.label} মাপে কেটে দিন (এখন ${size.width}×${size.height})`);
+  }
+}
 
 async function uploadAll(files: File[]): Promise<string[]> {
   if (!files.length) return [];
+  for (const f of files) await assertProductShape(f);
   const storage = getStorage();
   return Promise.all(files.map((f) => storage.upload(f, 'products')));
 }
@@ -93,6 +105,9 @@ export async function updateProduct(id: number, d: ProductForm, files: File[]): 
       );
       if (!rows.length) throw new UserFacingError('পণ্য পাওয়া যায়নি');
       const [{ count }] = await tx.query<{ count: number }>('SELECT count(*)::int AS count FROM product_images WHERE product_id = $1', [id]);
+      if (count + urls.length > MAX_PRODUCT_IMAGES) {
+        throw new UserFacingError(`একটি পণ্যে সর্বোচ্চ ${MAX_PRODUCT_IMAGES}টি ছবি; এখন আছে ${count}টি, আর ${MAX_PRODUCT_IMAGES - count}টি যোগ করা যাবে`);
+      }
       await insertImages(tx, id, urls, count === 0);
     });
   } catch (error) {

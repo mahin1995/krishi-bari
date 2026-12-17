@@ -13,7 +13,7 @@ import { endSession, startSession } from '@/lib/auth/session';
 import { db, UserFacingError } from '@/lib/db';
 import { catalogChanged } from '@/lib/revalidate';
 import * as catalog from '@/lib/services/catalog-admin';
-import { adjustStock, deletePurchase, recordPurchase } from '@/lib/services/inventory';
+import { deletePurchase, recordPurchase } from '@/lib/services/inventory';
 import * as cash from '@/lib/services/cash';
 import * as coupons from '@/lib/services/coupons';
 import * as promos from '@/lib/services/promos';
@@ -25,7 +25,7 @@ import * as production from '@/lib/services/production';
 import * as products from '@/lib/services/products-admin';
 import * as users from '@/lib/services/users';
 
-const idFrom = (fd: FormData, key = 'id') => zId.parse(fd.get(key));
+const idFrom = (fd: FormData, key = 'id') => z.object({ [key]: zId }).parse({ [key]: fd.get(key) })[key];
 const optionalId = (fd: FormData) => (str(fd, 'id') ? idFrom(fd) : null);
 const reasonFrom = (fd: FormData) => zReason.parse(fd.get('reason') ?? undefined);
 const zPassword = z.string({ error: 'পাসওয়ার্ড দিন' }).min(10, 'পাসওয়ার্ড অন্তত ১০ অক্ষরের হতে হবে').max(200);
@@ -218,17 +218,6 @@ export async function deletePurchaseAction(_prev: ActionState, fd: FormData): Pr
     await catalogChanged();
     revalidatePath('/admin', 'layout');
     return `ক্রয় #${id} মুছে ফেলা হয়েছে; স্টক ও গড় ক্রয়মূল্য আগের অবস্থায় ফেরানো হয়েছে`;
-  });
-}
-
-export async function adjustStockAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return adminAction(async () => {
-    const delta = z.coerce.number({ error: 'পরিমাণ দিন' }).int('পূর্ণ সংখ্যা দিন').parse(str(fd, 'delta'));
-    const reason = z.string({ error: 'কারণ লিখুন' }).trim().min(2, 'কারণ লিখুন').max(200).parse(str(fd, 'note'));
-    await adjustStock(idFrom(fd), delta, reason);
-    await catalogChanged();
-    revalidatePath('/admin', 'layout');
-    return 'স্টক গণনা ঠিক করা হয়েছে';
   });
 }
 
