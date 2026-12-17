@@ -34,10 +34,10 @@ export function RevenueChart({ data }: { data: { day: string; revenue: number; p
   return (
     <div className="chart">
       <div className="chart-legend" aria-hidden="true">
-        <span><i style={{ background: REVENUE }} />Revenue</span>
-        <span><i style={{ background: PROFIT }} />Gross profit</span>
+        <span><i style={{ background: REVENUE }} />বিক্রি</span>
+        <span><i style={{ background: PROFIT }} />মোট লাভ</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Daily revenue and gross profit">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="দৈনিক বিক্রি ও মোট লাভ">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={left} x2={W - right} y1={y(t)} y2={y(t)} stroke={t === 0 ? '#B8AEA5' : '#EFE9E2'} strokeWidth={1} />
@@ -46,7 +46,7 @@ export function RevenueChart({ data }: { data: { day: string; revenue: number; p
         ))}
         {data.map((d, i) => {
           const x0 = left + i * band + (band - (barW * 2 + 2)) / 2;
-          const label = `${d.day} · Revenue ${tk(d.revenue)} · Gross profit ${tk(d.profit)}`;
+          const label = `${d.day} · বিক্রি ${tk(d.revenue)} · মোট লাভ ${tk(d.profit)}`;
           return (
             <g key={d.day}>
               <rect x={left + i * band} y={top} width={band} height={plotH} fill="transparent"><title>{label}</title></rect>
@@ -60,10 +60,10 @@ export function RevenueChart({ data }: { data: { day: string; revenue: number; p
         })}
       </svg>
       <details className="table-view">
-        <summary>Show as table</summary>
+        <summary>টেবিল হিসেবে দেখুন</summary>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Day</th><th className="num">Revenue</th><th className="num">Gross profit</th></tr></thead>
+            <thead><tr><th>দিন</th><th className="num">বিক্রি</th><th className="num">মোট লাভ</th></tr></thead>
             <tbody>{data.map((d) => <tr key={d.day}><td>{d.day}</td><td className="num">{tk(d.revenue)}</td><td className="num">{tk(d.profit)}</td></tr>)}</tbody>
           </table>
         </div>

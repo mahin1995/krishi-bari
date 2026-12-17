@@ -157,3 +157,83 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   name        TEXT PRIMARY KEY,
   applied_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ============================================================ v2: roles, soft delete, production, month close
+-- ALTERs keep this file idempotent for databases created before v2.
+
+-- Users and roles. OWNER: everything. MANAGER: everything except users and month close. STAFF: orders only.
+ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS name   TEXT NOT NULL DEFAULT '';
+ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS role   TEXT NOT NULL DEFAULT 'OWNER';
+ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+DO $$ BEGIN
+  ALTER TABLE admin_users ADD CONSTRAINT admin_users_role_check CHECK (role IN ('OWNER', 'MANAGER', 'STAFF'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Soft delete: a wrong entry is marked deleted (with who/why) instead of being removed.
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS created_by    INT REFERENCES admin_users(id);
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS deleted_at    TIMESTAMPTZ;
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS deleted_by    INT REFERENCES admin_users(id);
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS delete_reason TEXT;
+ALTER TABLE expenses  ADD COLUMN IF NOT EXISTS created_by    INT REFERENCES admin_users(id);
+ALTER TABLE expenses  ADD COLUMN IF NOT EXISTS deleted_at    TIMESTAMPTZ;
+ALTER TABLE expenses  ADD COLUMN IF NOT EXISTS deleted_by    INT REFERENCES admin_users(id);
+ALTER TABLE expenses  ADD COLUMN IF NOT EXISTS delete_reason TEXT;
+
+-- In-house production. Each entry adds stock at an estimated (standard) unit cost.
+CREATE TABLE IF NOT EXISTS production_entries (
+  id               SERIAL PRIMARY KEY,
+  product_id       INT NOT NULL REFERENCES products(id),
+  production_date  DATE NOT NULL,
+  qty              INT NOT NULL CHECK (qty > 0),
+  unit_cost        NUMERIC(12,2) NOT NULL CHECK (unit_cost >= 0),   -- estimate used for stock value / COGS
+  note             TEXT,
+  created_by       INT REFERENCES admin_users(id),
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at       TIMESTAMPTZ,
+  deleted_by       INT REFERENCES admin_users(id),
+  delete_reason    TEXT
+);
+CREATE INDEX IF NOT EXISTS production_entries_date_idx ON production_entries(production_date) WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS production_cost_categories (
+  id    SERIAL PRIMARY KEY,
+  name  TEXT NOT NULL UNIQUE
+);
+
+-- Actual production spending. product_id NULL = shared cost, split across products by produced qty.
+CREATE TABLE IF NOT EXISTS production_costs (
+  id             SERIAL PRIMARY KEY,
+  cost_date      DATE NOT NULL,
+  product_id     INT REFERENCES products(id),
+  category_id    INT NOT NULL REFERENCES production_cost_categories(id),
+  amount         NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+  note           TEXT,
+  created_by     INT REFERENCES admin_users(id),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at     TIMESTAMPTZ,
+  deleted_by     INT REFERENCES admin_users(id),
+  delete_reason  TEXT
+);
+CREATE INDEX IF NOT EXISTS production_costs_date_idx ON production_costs(cost_date) WHERE deleted_at IS NULL;
+
+-- Month close. A CLOSED month accepts no new or deleted entries. month = first day of the month.
+CREATE TABLE IF NOT EXISTS month_closings (
+  month        DATE PRIMARY KEY CHECK (EXTRACT(DAY FROM month) = 1),
+  status       TEXT NOT NULL CHECK (status IN ('CLOSED', 'OPEN')),
+  closed_at    TIMESTAMPTZ,
+  closed_by    INT REFERENCES admin_users(id),
+  reopened_at  TIMESTAMPTZ,
+  reopened_by  INT REFERENCES admin_users(id),
+  summary      JSONB                                   -- report snapshot taken at close
+);
+
+-- Actual production cost per product, fixed at month close. Next month's estimate defaults to it.
+CREATE TABLE IF NOT EXISTS month_production_costs (
+  month             DATE NOT NULL REFERENCES month_closings(month) ON DELETE CASCADE,
+  product_id        INT NOT NULL REFERENCES products(id),
+  produced_qty      INT NOT NULL,
+  estimated_cost    NUMERIC(12,2) NOT NULL,
+  actual_cost       NUMERIC(12,2) NOT NULL,
+  actual_unit_cost  NUMERIC(12,2),
+  PRIMARY KEY (month, product_id)
+);

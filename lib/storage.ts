@@ -32,11 +32,11 @@ function sniffImageType(bytes: Uint8Array): ImageType | null {
 }
 
 async function readValidatedImage(file: File): Promise<{ bytes: Uint8Array; type: ImageType }> {
-  if (file.size === 0) throw new UserFacingError('Empty file');
-  if (file.size > MAX_IMAGE_BYTES) throw new UserFacingError(`${file.name}: image must be 4 MB or smaller`);
+  if (file.size === 0) throw new UserFacingError('ফাইলটি খালি');
+  if (file.size > MAX_IMAGE_BYTES) throw new UserFacingError(`${file.name}: ছবি 4 MB বা তার কম হতে হবে`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = sniffImageType(bytes);
-  if (!type) throw new UserFacingError(`${file.name}: only JPEG, PNG or WebP images are allowed`);
+  if (!type) throw new UserFacingError(`${file.name}: শুধু JPEG, PNG বা WebP ছবি দেওয়া যাবে`);
   return { bytes, type };
 }
 

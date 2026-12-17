@@ -6,7 +6,7 @@
 import { z } from 'zod';
 
 const money = z.coerce.number().min(0).max(9_999_999_999.99).transform((n) => Math.round(n * 100) / 100);
-const slug = z.string().trim().min(1).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lower-case letters, digits and hyphens');
+const slug = z.string().trim().min(1).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'শুধু ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন');
 
 export const ProductImageSchema = z.object({
   url: z.string().trim().min(1).max(1000),

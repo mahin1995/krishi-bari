@@ -1,46 +1,63 @@
 import Link from 'next/link';
-import { recordPurchaseAction } from '@/app/admin/actions';
+import { PageHeader } from '@/components/admin/PageHeader';
+import { deletePurchaseAction, recordPurchaseAction } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { PurchaseItems } from '@/components/admin/PurchaseItems';
+import { DeletedNote, ShowDeletedToggle, SoftDeleteForm } from '@/components/admin/SoftDelete';
+import { StockHelp } from '@/components/admin/StockHelp';
 import { tk } from '@/lib/admin/format';
+import { MANAGEMENT } from '@/lib/auth/roles';
+import { requireRole } from '@/lib/auth/session';
 import { listVendors } from '@/lib/services/catalog-admin';
 import { listPurchases } from '@/lib/services/inventory';
 import { listAdminProducts } from '@/lib/services/products-admin';
 import { dhakaToday } from '@/lib/services/reports';
 
-export default async function PurchasesPage() {
-  const [vendors, products, purchases] = await Promise.all([listVendors(), listAdminProducts(), listPurchases()]);
+export const metadata = { title: 'ক্রয়' };
+
+export default async function PurchasesPage({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+  await requireRole(MANAGEMENT);
+  const showDeleted = (await searchParams).deleted === '1';
+  const [vendors, products, purchases] = await Promise.all([listVendors(), listAdminProducts(), listPurchases(showDeleted)]);
   return (
     <>
-      <h1>Purchases</h1>
+      <PageHeader icon="purchase" title="ক্রয় (বাইরে থেকে কেনা)" subtitle="সরবরাহকারীর কাছ থেকে কেনা মাল লিখুন: স্টক বাড়বে, গড় ক্রয়মূল্য নতুন করে হিসাব হবে।" />
+      <StockHelp />
       {vendors.length === 0 ? (
-        <p className="card">Add a vendor first on the <Link href="/admin/vendors">Vendors</Link> page.</p>
+        <p className="card">আগে <Link href="/admin/vendors">সরবরাহকারী</Link> পাতায় একজন সরবরাহকারী যোগ করুন।</p>
       ) : (
         <ActionForm action={recordPurchaseAction} className="card" resetOnSuccess>
-          <h2>Record a purchase</h2>
+          <h2>নতুন ক্রয় লিখুন</h2>
           <div className="form-grid">
-            <label>Vendor
+            <label>সরবরাহকারী
               <select name="vendorId" required defaultValue="">
-                <option value="" disabled>Choose…</option>
+                <option value="" disabled>বেছে নিন…</option>
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
             </label>
-            <label>Date<input name="purchaseDate" type="date" required defaultValue={dhakaToday()} /></label>
-            <label className="wide">Note<input name="note" maxLength={500} /></label>
+            <label>তারিখ<input name="purchaseDate" type="date" required defaultValue={dhakaToday()} /></label>
+            <label className="wide">নোট<input name="note" maxLength={500} /></label>
           </div>
           <PurchaseItems products={products.map((p) => ({ id: p.id, name: p.name, avgCostPrice: p.avgCostPrice }))} />
-          <p className="muted">Saving adds the quantity to stock and recalculates each product’s weighted average cost.</p>
-          <SubmitButton>Save purchase</SubmitButton>
+          <p className="muted">সংরক্ষণ করলে পরিমাণটা স্টকে যোগ হবে আর প্রতিটি পণ্যের গড় ক্রয়মূল্য নতুন করে হিসাব হবে।</p>
+          <SubmitButton>ক্রয় সংরক্ষণ করুন</SubmitButton>
         </ActionForm>
       )}
-      <h2>Recent purchases</h2>
+      <div className="page-head">
+        <h2 style={{ margin: 0 }}>সাম্প্রতিক ক্রয়</h2>
+        <ShowDeletedToggle showing={showDeleted} href={(d) => (d ? '/admin/purchases?deleted=1' : '/admin/purchases')} />
+      </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>Date</th><th>Vendor</th><th>Items (qty @ price)</th><th className="num">Total</th><th>Note</th></tr></thead>
+          <thead><tr><th>#</th><th>তারিখ</th><th>সরবরাহকারী</th><th>পণ্য (পরিমাণ @ দাম)</th><th className="num">মোট</th><th>নোট</th><th>লিখেছেন</th><th></th></tr></thead>
           <tbody>
-            {purchases.length === 0 && <tr><td colSpan={6} className="muted">No purchases yet.</td></tr>}
+            {purchases.length === 0 && <tr><td colSpan={8} className="muted">এখনো কোনো ক্রয় নেই।</td></tr>}
             {purchases.map((p) => (
-              <tr key={p.id}><td>#{p.id}</td><td>{p.date}</td><td>{p.vendor}</td><td className="wrap">{p.items}</td><td className="num">{tk(p.total)}</td><td className="wrap">{p.note}</td></tr>
+              <tr key={p.id} className={p.deleted ? 'deleted' : undefined}>
+                <td>#{p.id}</td><td>{p.date}</td><td>{p.vendor}</td><td className="wrap">{p.items}</td><td className="num">{tk(p.total)}</td>
+                <td className="wrap">{p.note}</td><td>{p.createdBy}</td>
+                <td>{p.deleted ? <DeletedNote reason={p.deleteReason} by={p.deletedBy} /> : <SoftDeleteForm action={deletePurchaseAction} id={p.id} />}</td>
+              </tr>
             ))}
           </tbody>
         </table>

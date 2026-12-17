@@ -4,18 +4,26 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { adminAction, type ActionState } from '@/lib/admin/action';
-import { bool, str, zDate, zId, zMoney } from '@/lib/admin/form';
+import { monthLabel } from '@/lib/admin/format';
+import { ORDER_STATUS_LABELS } from '@/lib/admin/labels';
+import { bool, str, zDate, zId, zMoney, zMonth, zReason } from '@/lib/admin/form';
 import { isPasswordHash, verifyPassword } from '@/lib/auth/password';
+import { EVERYONE, OWNER_ONLY, ROLES } from '@/lib/auth/roles';
 import { endSession, startSession } from '@/lib/auth/session';
-import { db } from '@/lib/db';
+import { db, UserFacingError } from '@/lib/db';
 import { catalogChanged } from '@/lib/revalidate';
 import * as catalog from '@/lib/services/catalog-admin';
-import { adjustStock, recordPurchase } from '@/lib/services/inventory';
+import { adjustStock, deletePurchase, recordPurchase } from '@/lib/services/inventory';
+import { closeMonth, reopenMonth } from '@/lib/services/months';
 import { changeOrderStatus, ORDER_STATUSES } from '@/lib/services/orders';
+import * as production from '@/lib/services/production';
 import * as products from '@/lib/services/products-admin';
+import * as users from '@/lib/services/users';
 
 const idFrom = (fd: FormData, key = 'id') => zId.parse(fd.get(key));
 const optionalId = (fd: FormData) => (str(fd, 'id') ? idFrom(fd) : null);
+const reasonFrom = (fd: FormData) => zReason.parse(fd.get('reason') ?? undefined);
+const zPassword = z.string({ error: 'পাসওয়ার্ড দিন' }).min(10, 'পাসওয়ার্ড অন্তত ১০ অক্ষরের হতে হবে').max(200);
 
 // ---------------------------------------------------------------- auth
 /** Turns a login-time failure into a message that names the setup problem (never a secret). */
@@ -23,28 +31,28 @@ function loginSetupError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const code = (error as { code?: string }).code;
   if (message.includes('DATABASE_URL is not set')) {
-    return 'Server setup: no database URL found for this deployment (looked for DATABASE_URL, *_DATABASE_URL, POSTGRES_URL). Add one in Vercel → Settings → Environment Variables (Production), then redeploy.';
+    return 'সার্ভার সেটআপ: এই deployment-এ database URL পাওয়া যায়নি (DATABASE_URL, *_DATABASE_URL, POSTGRES_URL খোঁজা হয়েছে)। Vercel → Settings → Environment Variables (Production)-এ যোগ করে আবার deploy করুন।';
   }
-  if (code === '42P01') return 'Server setup: the admin_users table does not exist in this database. Run db/schema.sql on it, then create the admin.';
-  if (code === '28P01' || code === '28000') return 'Server setup: the database rejected the user/password in DATABASE_URL.';
-  if (code === '3D000') return 'Server setup: the database named in DATABASE_URL does not exist.';
-  return 'Server setup: could not reach the database. Check DATABASE_URL and the Vercel function logs ("[admin] login failed").';
+  if (code === '42P01') return 'সার্ভার সেটআপ: database-এ admin_users টেবিল নেই। db/schema.sql চালিয়ে তারপর admin তৈরি করুন।';
+  if (code === '28P01' || code === '28000') return 'সার্ভার সেটআপ: DATABASE_URL-এর user/password database গ্রহণ করেনি।';
+  if (code === '3D000') return 'সার্ভার সেটআপ: DATABASE_URL-এ দেওয়া database-টি নেই।';
+  return 'সার্ভার সেটআপ: database-এ সংযোগ করা যাচ্ছে না। DATABASE_URL আর Vercel function logs ("[admin] login failed") দেখুন।';
 }
 
 export async function login(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const parsed = z.object({ email: z.email(), password: z.string().min(1).max(200) })
     .safeParse({ email: str(fd, 'email')?.toLowerCase(), password: fd.get('password') });
-  if (!parsed.success) return { ok: false, error: 'Invalid email or password' };
+  if (!parsed.success) return { ok: false, error: 'ইমেইল বা পাসওয়ার্ড সঠিক নয়' };
 
   const secret = process.env.SESSION_SECRET;
   if (!secret || secret.length < 32) {
-    return { ok: false, error: 'Server setup: SESSION_SECRET is missing or shorter than 32 characters. Add it in Vercel → Settings → Environment Variables, then redeploy.' };
+    return { ok: false, error: 'সার্ভার সেটআপ: SESSION_SECRET নেই বা ৩২ অক্ষরের কম। Vercel → Settings → Environment Variables-এ যোগ করে আবার deploy করুন।' };
   }
 
-  let row: { id: number; email: string; password_hash: string } | undefined;
+  let row: { id: number; email: string; password_hash: string; active: boolean } | undefined;
   try {
-    [row] = await db.query<{ id: number; email: string; password_hash: string }>(
-      'SELECT id, email, password_hash FROM admin_users WHERE email = $1', [parsed.data.email],
+    [row] = await db.query<{ id: number; email: string; password_hash: string; active: boolean }>(
+      'SELECT id, email, password_hash, active FROM admin_users WHERE email = $1', [parsed.data.email],
     );
   } catch (error) {
     console.error('[admin] login failed', error);
@@ -54,17 +62,18 @@ export async function login(_prev: ActionState, fd: FormData): Promise<ActionSta
   let valid = false;
   if (row) {
     if (!isPasswordHash(row.password_hash)) {
-      return { ok: false, error: 'The stored password hash for this admin is incomplete or malformed. Re-run the admin INSERT with the full hash.' };
+      return { ok: false, error: 'এই ইউজারের সংরক্ষিত পাসওয়ার্ড hash অসম্পূর্ণ বা ভুল। পুরো hash দিয়ে admin INSERT আবার চালান।' };
     }
     try {
       valid = await verifyPassword(parsed.data.password, row.password_hash);
     } catch (error) {
       console.error('[admin] stored password hash is malformed', error);
-      return { ok: false, error: 'The stored password hash for this admin is malformed. Re-run the admin INSERT with the full hash.' };
+      return { ok: false, error: 'এই ইউজারের সংরক্ষিত পাসওয়ার্ড hash ভুল। পুরো hash দিয়ে admin INSERT আবার চালান।' };
     }
   }
   // Same generic message for unknown email and wrong password.
-  if (!row || !valid) return { ok: false, error: 'Invalid email or password' };
+  if (!row || !valid) return { ok: false, error: 'ইমেইল বা পাসওয়ার্ড সঠিক নয়' };
+  if (!row.active) return { ok: false, error: 'এই অ্যাকাউন্টটি বন্ধ করা আছে। মালিকের সাথে যোগাযোগ করুন।' };
 
   await startSession(row);
   const next = str(fd, 'next');
@@ -95,7 +104,7 @@ export async function updateProductAction(_prev: ActionState, fd: FormData): Pro
     await products.updateProduct(idFrom(fd), products.parseProductForm(fd), products.imageFiles(fd));
     await catalogChanged();
     revalidatePath('/admin/products');
-    return 'Product saved';
+    return 'পণ্য সংরক্ষণ হয়েছে';
   });
 }
 
@@ -105,7 +114,7 @@ export async function setProductActiveAction(_prev: ActionState, fd: FormData): 
     await products.setProductActive(idFrom(fd), active);
     await catalogChanged();
     revalidatePath('/admin/products');
-    return active ? 'Product activated' : 'Product deactivated (hidden from the shop)';
+    return active ? 'পণ্য চালু হয়েছে' : 'পণ্য বন্ধ হয়েছে (দোকানে দেখা যাবে না)';
   });
 }
 
@@ -117,23 +126,23 @@ export async function imageAction(_prev: ActionState, fd: FormData): Promise<Act
     else await products.setPrimaryImage(productId, imageId);
     await catalogChanged();
     revalidatePath(`/admin/products/${productId}`);
-    return fd.get('op') === 'delete' ? 'Image removed' : 'Main image updated';
+    return fd.get('op') === 'delete' ? 'ছবি সরানো হয়েছে' : 'প্রধান ছবি বদলানো হয়েছে';
   });
 }
 
-// ---------------------------------------------------------------- orders
+// ---------------------------------------------------------------- orders (all roles)
 export async function changeOrderStatusAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return adminAction(async () => {
     const id = idFrom(fd);
     const next = z.enum(ORDER_STATUSES).parse(fd.get('status'));
     await changeOrderStatus(id, next);
     revalidatePath('/admin', 'layout');
-    return `Order #${id} → ${next}`;
-  });
+    return `অর্ডার #${id} → ${ORDER_STATUS_LABELS[next]}`;
+  }, EVERYONE);
 }
 
 // ---------------------------------------------------------------- categories & zones
-const slugSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'lower-case letters, digits and hyphens only');
+const slugSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'শুধু ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন');
 
 export async function saveCategoryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return adminAction(async () => {
@@ -142,7 +151,7 @@ export async function saveCategoryAction(_prev: ActionState, fd: FormData): Prom
     await catalog.saveCategory(optionalId(fd), { ...d, active: bool(fd, 'active') });
     await catalogChanged();
     revalidatePath('/admin/categories');
-    return 'Category saved';
+    return 'ক্যাটাগরি সংরক্ষণ হয়েছে';
   });
 }
 
@@ -153,7 +162,7 @@ export async function saveZoneAction(_prev: ActionState, fd: FormData): Promise<
     await catalog.saveZone(optionalId(fd), { ...d, active: bool(fd, 'active') });
     await catalogChanged();
     revalidatePath('/admin/delivery-zones');
-    return 'Delivery zone saved';
+    return 'ডেলিভারি এলাকা সংরক্ষণ হয়েছে';
   });
 }
 
@@ -165,7 +174,7 @@ export async function saveVendorAction(_prev: ActionState, fd: FormData): Promis
     }).parse({ name: str(fd, 'name'), phone: str(fd, 'phone') ?? null, address: str(fd, 'address') ?? null, note: str(fd, 'note') ?? null });
     await catalog.saveVendor(optionalId(fd), d);
     revalidatePath('/admin/vendors');
-    return 'Vendor saved';
+    return 'সরবরাহকারী সংরক্ষণ হয়েছে';
   });
 }
 
@@ -173,45 +182,114 @@ export async function deleteVendorAction(_prev: ActionState, fd: FormData): Prom
   return adminAction(async () => {
     await catalog.deleteVendor(idFrom(fd));
     revalidatePath('/admin/vendors');
-    return 'Vendor deleted';
+    return 'সরবরাহকারী মুছে ফেলা হয়েছে';
   });
 }
 
 export async function recordPurchaseAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return adminAction(async () => {
+  return adminAction(async (user) => {
     const productIds = fd.getAll('productId').map(String);
     const qtys = fd.getAll('qty').map(String);
     const prices = fd.getAll('buyingPrice').map(String);
     const lines = z.array(z.object({ productId: zId, qty: z.coerce.number().int().min(1).max(1_000_000), buyingPrice: zMoney }))
-      .min(1, 'Add at least one item')
+      .min(1, 'অন্তত একটি পণ্য যোগ করুন')
       .parse(productIds.map((productId, i) => ({ productId, qty: qtys[i], buyingPrice: prices[i] })).filter((l) => l.productId !== ''));
     const id = await recordPurchase({
       vendorId: idFrom(fd, 'vendorId'),
       purchaseDate: zDate.parse(str(fd, 'purchaseDate')),
       note: str(fd, 'note') ?? null,
       lines,
-    });
+    }, user.id);
     await catalogChanged();
     revalidatePath('/admin', 'layout');
-    return `Purchase #${id} recorded; stock and average cost updated`;
+    return `ক্রয় #${id} সংরক্ষণ হয়েছে; স্টক ও গড় ক্রয়মূল্য হালনাগাদ হয়েছে`;
+  });
+}
+
+export async function deletePurchaseAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const id = idFrom(fd);
+    await deletePurchase(id, reasonFrom(fd), user.id);
+    await catalogChanged();
+    revalidatePath('/admin', 'layout');
+    return `ক্রয় #${id} মুছে ফেলা হয়েছে; স্টক ও গড় ক্রয়মূল্য আগের অবস্থায় ফেরানো হয়েছে`;
   });
 }
 
 export async function adjustStockAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return adminAction(async () => {
     const delta = z.coerce.number().int().parse(str(fd, 'delta'));
-    await adjustStock(idFrom(fd), delta, str(fd, 'note') ?? null);
+    const unitCost = str(fd, 'unitCost') === undefined ? null : zMoney.parse(str(fd, 'unitCost'));
+    await adjustStock(idFrom(fd), delta, str(fd, 'note') ?? null, delta > 0 ? unitCost : null);
+    await catalogChanged();
     revalidatePath('/admin', 'layout');
-    return 'Stock adjusted';
+    return 'স্টক সমন্বয় হয়েছে';
   });
 }
 
-// ---------------------------------------------------------------- expenses
+// ---------------------------------------------------------------- in-house production
+export async function addProductionEntryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const d = z.object({
+      productId: zId, date: zDate, qty: z.coerce.number().int().min(1).max(1_000_000), unitCost: zMoney, note: z.string().max(500).nullable(),
+    }).parse({ productId: str(fd, 'productId'), date: str(fd, 'date'), qty: str(fd, 'qty'), unitCost: str(fd, 'unitCost'), note: str(fd, 'note') ?? null });
+    await production.addProductionEntry(d, user.id);
+    await catalogChanged();
+    revalidatePath('/admin', 'layout');
+    return 'উৎপাদন যোগ হয়েছে; স্টক বেড়েছে';
+  });
+}
+
+export async function deleteProductionEntryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    await production.deleteProductionEntry(idFrom(fd), reasonFrom(fd), user.id);
+    await catalogChanged();
+    revalidatePath('/admin', 'layout');
+    return 'উৎপাদন এন্ট্রি মুছে ফেলা হয়েছে; স্টক আগের অবস্থায় ফেরানো হয়েছে';
+  });
+}
+
+export async function addProductionCostAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const d = z.object({
+      date: zDate, productId: zId.nullable(), categoryId: zId, amount: zMoney.refine((n) => n > 0, '০-এর বেশি হতে হবে'), note: z.string().max(500).nullable(),
+    }).parse({ date: str(fd, 'date'), productId: str(fd, 'productId') ?? null, categoryId: str(fd, 'categoryId'), amount: str(fd, 'amount'), note: str(fd, 'note') ?? null });
+    await production.addProductionCost(d, user.id);
+    revalidatePath('/admin', 'layout');
+    return 'উৎপাদন খরচ যোগ হয়েছে';
+  });
+}
+
+export async function deleteProductionCostAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    await production.deleteProductionCost(idFrom(fd), reasonFrom(fd), user.id);
+    revalidatePath('/admin', 'layout');
+    return 'উৎপাদন খরচ মুছে ফেলা হয়েছে';
+  });
+}
+
+export async function saveProductionCostCategoryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async () => {
+    await production.saveProductionCostCategory(optionalId(fd), z.string().min(1).max(100).parse(str(fd, 'name')));
+    revalidatePath('/admin/production');
+    return 'খাত সংরক্ষণ হয়েছে';
+  });
+}
+
+export async function deleteProductionCostCategoryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async () => {
+    await production.deleteProductionCostCategory(idFrom(fd));
+    revalidatePath('/admin/production');
+    return 'খাত মুছে ফেলা হয়েছে';
+  });
+}
+
+// ---------------------------------------------------------------- other expenses
 export async function saveExpenseCategoryAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return adminAction(async () => {
     await catalog.saveExpenseCategory(optionalId(fd), z.string().min(1).max(100).parse(str(fd, 'name')));
     revalidatePath('/admin/expenses');
-    return 'Expense category saved';
+    return 'খাত সংরক্ষণ হয়েছে';
   });
 }
 
@@ -219,24 +297,81 @@ export async function deleteExpenseCategoryAction(_prev: ActionState, fd: FormDa
   return adminAction(async () => {
     await catalog.deleteExpenseCategory(idFrom(fd));
     revalidatePath('/admin/expenses');
-    return 'Expense category deleted';
+    return 'খাত মুছে ফেলা হয়েছে';
   });
 }
 
 export async function addExpenseAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return adminAction(async () => {
-    const d = z.object({ categoryId: zId, amount: zMoney.refine((n) => n > 0, 'must be more than 0'), note: z.string().max(500).nullable(), date: zDate })
+  return adminAction(async (user) => {
+    const d = z.object({ categoryId: zId, amount: zMoney.refine((n) => n > 0, '০-এর বেশি হতে হবে'), note: z.string().max(500).nullable(), date: zDate })
       .parse({ categoryId: str(fd, 'categoryId'), amount: str(fd, 'amount'), note: str(fd, 'note') ?? null, date: str(fd, 'date') });
-    await catalog.addExpense(d);
+    await catalog.addExpense(d, user.id);
     revalidatePath('/admin', 'layout');
-    return 'Expense added';
+    return 'খরচ যোগ হয়েছে';
   });
 }
 
 export async function deleteExpenseAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  return adminAction(async () => {
-    await catalog.deleteExpense(idFrom(fd));
+  return adminAction(async (user) => {
+    await catalog.deleteExpense(idFrom(fd), reasonFrom(fd), user.id);
     revalidatePath('/admin', 'layout');
-    return 'Expense deleted';
+    return 'খরচ মুছে ফেলা হয়েছে';
   });
+}
+
+// ---------------------------------------------------------------- month close (owner)
+export async function closeMonthAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const month = zMonth.parse(str(fd, 'month'));
+    await closeMonth(month, user.id);
+    revalidatePath('/admin', 'layout');
+    return `${monthLabel(month)} বন্ধ করা হয়েছে`;
+  }, OWNER_ONLY);
+}
+
+export async function reopenMonthAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const month = zMonth.parse(str(fd, 'month'));
+    await reopenMonth(month, user.id);
+    revalidatePath('/admin', 'layout');
+    return `${monthLabel(month)} আবার খোলা হয়েছে`;
+  }, OWNER_ONLY);
+}
+
+// ---------------------------------------------------------------- users (owner) and own account
+export async function createUserAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async () => {
+    const d = z.object({ name: z.string().trim().min(1, 'নাম দিন').max(100), email: z.email('সঠিক ইমেইল দিন'), password: zPassword, role: z.enum(ROLES) })
+      .parse({ name: str(fd, 'name'), email: str(fd, 'email')?.toLowerCase(), password: fd.get('password'), role: fd.get('role') });
+    await users.createUser(d);
+    revalidatePath('/admin/users');
+    return `${d.name}-এর অ্যাকাউন্ট তৈরি হয়েছে`;
+  }, OWNER_ONLY);
+}
+
+export async function updateUserAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const d = z.object({ name: z.string().trim().min(1, 'নাম দিন').max(100), role: z.enum(ROLES) })
+      .parse({ name: str(fd, 'name'), role: fd.get('role') });
+    await users.updateUser(idFrom(fd), { ...d, active: bool(fd, 'active') }, user.id);
+    revalidatePath('/admin/users');
+    return 'ইউজার হালনাগাদ হয়েছে';
+  }, OWNER_ONLY);
+}
+
+export async function resetPasswordAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async () => {
+    await users.resetPassword(idFrom(fd), zPassword.parse(fd.get('password')));
+    return 'নতুন পাসওয়ার্ড সেট হয়েছে';
+  }, OWNER_ONLY);
+}
+
+export async function changeOwnPasswordAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const current = z.string().min(1, 'বর্তমান পাসওয়ার্ড দিন').parse(fd.get('current') ?? '');
+    const next = zPassword.parse(fd.get('password'));
+    if (next !== fd.get('confirm')) throw new UserFacingError('নতুন পাসওয়ার্ড দুইবার একই হয়নি');
+    await users.changeOwnPassword(user.id, current, next);
+    return 'পাসওয়ার্ড বদলানো হয়েছে';
+  }, EVERYONE);
 }
