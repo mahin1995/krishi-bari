@@ -8,7 +8,7 @@ import { getStorage } from '@/lib/storage';
 
 export const ProductFormSchema = z.object({
   name: z.string().min(1).max(200),
-  slug: z.string().max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'lower-case letters, digits and hyphens only'),
+  slug: z.string().max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'শুধু ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন (-) দিন, যেমন: mustard-oil'),
   description: z.string().max(5000).default(''),
   categoryId: zId.nullable(),
   sellingPrice: zMoney,

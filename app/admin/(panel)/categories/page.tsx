@@ -14,7 +14,7 @@ function CategoryFields({ c }: { c?: Category }) {
     <div className="form-grid">
       {c && <input type="hidden" name="id" value={c.id} />}
       <label>নাম<input name="name" required maxLength={100} defaultValue={c?.name} /></label>
-      <label>স্লাগ (ইংরেজিতে)<input name="slug" required maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" defaultValue={c?.slug} /></label>
+      <label>স্লাগ (ইংরেজিতে)<input name="slug" required maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" title="শুধু ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন (-) দিন, ফাঁকা জায়গা নয়। যেমন: mustard-oil" defaultValue={c?.slug} /></label>
       <label>ক্রম<input name="sortOrder" type="number" step={1} defaultValue={c?.sort_order ?? 0} /></label>
       <label className="check"><input type="checkbox" name="active" defaultChecked={c?.active ?? true} /> দোকানে দেখাবে</label>
     </div>

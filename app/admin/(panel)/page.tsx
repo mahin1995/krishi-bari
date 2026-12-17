@@ -46,7 +46,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (summary.pendingOrders) attention.push({ icon: 'orders', text: `${summary.pendingOrders}টি অর্ডার নিশ্চিত করার অপেক্ষায়`, href: '/admin/orders?status=PENDING', tone: 'warn' });
   if (lowStock.length) attention.push({ icon: 'stock', text: `${lowStock.length}টি পণ্যের স্টক কম: ${lowStock.slice(0, 3).map((p) => p.name).join(', ')}${lowStock.length > 3 ? '…' : ''}`, href: '/admin/inventory', tone: 'warn' });
   if (noCost.length) attention.push({ icon: 'purchase', text: `${noCost.length}টি পণ্যের ক্রয়মূল্য নেই, তাই লাভ ঠিক দেখাবে না। ক্রয় বা উৎপাদন এন্ট্রি দিন।`, href: '/admin/purchases', tone: 'info' });
-  if (!prevClosing.closed) attention.push({ icon: 'lock', text: `${monthLabel(prevMonth)} এখনো বন্ধ করা হয়নি`, href: '/admin/months', tone: 'info' });
+  if (!prevClosing.closed) attention.push({ icon: 'lock', text: `${monthLabel(prevMonth)} এখনো বন্ধ করা হয়নি`, href: `/admin/reports?month=${prevMonth}#month-close`, tone: 'info' });
 
   return (
     <>

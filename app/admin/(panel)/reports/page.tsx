@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { PageHeader } from '@/components/admin/PageHeader';
+import { MonthCloseButton, MonthCloseCard } from '@/components/admin/MonthCloseCard';
 import { MonthPicker } from '@/components/admin/MonthPicker';
 import { monthLabel, pct, tk } from '@/lib/admin/format';
 import { MANAGEMENT } from '@/lib/auth/roles';
@@ -15,9 +16,11 @@ const KIND: Record<SpendKind, string> = { PURCHASE: 'মাল ক্রয়',
 const signClass = (n: number) => (n < 0 ? 'num neg' : 'num');
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  await requireRole(MANAGEMENT);
+  const admin = await requireRole(MANAGEMENT);
+  const isOwner = admin.role === 'OWNER';
+  const now = currentMonth();
   const sp = await searchParams;
-  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? '') ? sp.month! : currentMonth();
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? '') ? sp.month! : now;
   const { from, to } = monthBounds(month);
   const [s, spend, products, costing, closing, series] = await Promise.all([
     getSummary(from, to), getSpendBreakdown(from, to), getTopProducts(from, to, 100), getProductionCosting(month), getMonthClosing(month),
@@ -30,10 +33,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader icon="report" title={`মাসিক রিপোর্ট: ${monthLabel(month)}`} subtitle="মাসের লাভ-ক্ষতি, খরচ কোথায় বেশি আর কোন পণ্যে লাভ কম।">
-        <span className={`badge ${closing.closed ? 'CLOSED' : 'OPEN'}`}>{closing.closed ? '🔒 মাস বন্ধ (চূড়ান্ত)' : 'মাস খোলা (হিসাব বদলাতে পারে)'}</span>
-      </PageHeader>
+      <PageHeader icon="report" title={`মাসিক রিপোর্ট: ${monthLabel(month)}`} subtitle="মাসের লাভ-ক্ষতি, খরচ কোথায় বেশি, কোন পণ্যে লাভ কম, আর মাস শেষে হিসাব বন্ধ করা।" />
       <MonthPicker month={month} />
+      <MonthCloseCard month={month} closed={closing.closed} currentMonth={now} isOwner={isOwner} />
 
       <div className="grid-2">
         <section>
@@ -115,17 +117,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </>
       )}
 
-      <h2>মাস অনুযায়ী সারসংক্ষেপ (শেষ ১২ মাস)</h2>
+      <h2>মাস অনুযায়ী সারসংক্ষেপ ও মাস বন্ধ (শেষ ১২ মাস)</h2>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>মাস</th><th className="num">বিক্রি</th><th className="num">মোট লাভ</th><th className="num">উৎপাদন সমন্বয়</th><th className="num">নষ্ট মাল</th><th className="num">অন্যান্য খরচ</th><th className="num">নিট লাভ</th><th>অবস্থা</th></tr></thead>
+          <thead><tr><th>মাস</th><th className="num">বিক্রি</th><th className="num">মোট লাভ</th><th className="num">উৎপাদন সমন্বয়</th><th className="num">নষ্ট মাল</th><th className="num">অন্যান্য খরচ</th><th className="num">নিট লাভ</th><th>অবস্থা</th>{isOwner && <th></th>}</tr></thead>
           <tbody>
             {series.map((r) => (
               <tr key={r.month}>
                 <td><Link href={`/admin/reports?month=${r.month}`}>{monthLabel(r.month)}</Link></td>
                 <td className="num">{tk(r.revenue)}</td><td className={signClass(r.grossProfit)}>{tk(r.grossProfit)}</td><td className="num">{tk(r.productionAdjustment)}</td>
                 <td className="num">{tk(r.damage)}</td><td className="num">{tk(r.expenses)}</td><td className={signClass(r.netProfit)}>{tk(r.netProfit)}</td>
-                <td><span className={`badge ${r.closed ? 'CLOSED' : 'OPEN'}`}>{r.closed ? 'বন্ধ' : 'খোলা'}</span></td>
+                <td><span className={`badge ${r.closed ? 'CLOSED' : 'OPEN'}`}>{r.closed ? '🔒 বন্ধ' : r.month === now ? 'চলতি মাস' : 'খোলা'}</span></td>
+                {isOwner && <td><MonthCloseButton month={r.month} closed={r.closed} currentMonth={now} isOwner small /></td>}
               </tr>
             ))}
           </tbody>

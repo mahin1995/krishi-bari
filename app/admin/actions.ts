@@ -25,7 +25,7 @@ import * as production from '@/lib/services/production';
 import * as products from '@/lib/services/products-admin';
 import * as users from '@/lib/services/users';
 
-const idFrom = (fd: FormData, key = 'id') => zId.parse(fd.get(key));
+const idFrom = (fd: FormData, key = 'id') => z.object({ [key]: zId }).parse({ [key]: fd.get(key) })[key];
 const optionalId = (fd: FormData) => (str(fd, 'id') ? idFrom(fd) : null);
 const reasonFrom = (fd: FormData) => zReason.parse(fd.get('reason') ?? undefined);
 const zPassword = z.string({ error: 'পাসওয়ার্ড দিন' }).min(10, 'পাসওয়ার্ড অন্তত ১০ অক্ষরের হতে হবে').max(200);

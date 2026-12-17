@@ -12,7 +12,7 @@ export function ProductFields({ values = {}, categories, imageCount = 0 }: { val
   return (
     <div className="form-grid">
       <label>নাম<input name="name" required maxLength={200} defaultValue={values.name} /></label>
-      <label>স্লাগ (URL, ইংরেজিতে)<input name="slug" required maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="যেমন mustard-oil" defaultValue={values.slug} /></label>
+      <label>স্লাগ (URL, ইংরেজিতে)<input name="slug" required maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" title="শুধু ইংরেজি ছোট হাতের অক্ষর, সংখ্যা ও হাইফেন (-) দিন, ফাঁকা জায়গা নয়। যেমন: mustard-oil" placeholder="যেমন mustard-oil" defaultValue={values.slug} /></label>
       <label>ক্যাটাগরি
         <select name="categoryId" defaultValue={values.categoryId ?? ''}>
           <option value="">— নেই —</option>
