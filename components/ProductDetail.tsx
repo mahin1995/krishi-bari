@@ -31,13 +31,13 @@ export function ProductDetail({ product }: { product: StoreProduct }) {
       <article className="product-detail">
         <div className="detail-gallery">
           <button className="gallery-stage" type="button" aria-label={`${name} এর ছবি বড় করে দেখুন`} onClick={() => previewRef.current?.showModal()}>
-            <Image src={photo.src} alt={`${name} · ${photo.label}`} width={508} height={508} priority sizes="(max-width: 900px) 100vw, 560px" />
+            <Image src={photo.src} alt={`${name} · ${photo.label}`} width={1200} height={900} priority sizes="(max-width: 900px) 100vw, 560px" />
             <span className="gallery-zoom"><Icon name="search" /> বড় করে দেখুন</span>
           </button>
           <div className="gallery-thumbnails" role="group" aria-label="পণ্যের ছবি বেছে নিন" hidden={photos.length < 2}>
             {photos.map(({ src, label }, index) => (
               <button key={src} className="gallery-thumb" type="button" aria-label={`ছবি ${bnNumber(index + 1)} · ${label}`} aria-pressed={index === selected} onClick={() => selectPhoto(index)}>
-                <Image src={src} alt="" width={84} height={70} />
+                <Image src={src} alt="" width={84} height={63} />
               </button>
             ))}
           </div>
@@ -81,7 +81,7 @@ export function ProductDetail({ product }: { product: StoreProduct }) {
               <Icon name="close" />
             </button>
           </div>
-          <Image src={photo.src} alt={`${name} · ${photo.label}`} width={508} height={508} />
+          <Image src={photo.src} alt={`${name} · ${photo.label}`} width={1200} height={900} />
           <div className="preview-controls">
             <button className="button secondary" type="button" disabled={photos.length < 2} onClick={() => selectPhoto(selected - 1)}>← আগের ছবি</button>
             <output aria-live="polite">ছবি {bnNumber(selected + 1)} / {bnNumber(photos.length)}</output>

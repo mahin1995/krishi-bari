@@ -52,7 +52,7 @@ export default async function EditProductPage({ params, searchParams }: { params
 
       <ActionForm action={updateProductAction} className="card">
         <input type="hidden" name="id" value={product.id} />
-        <ProductFields values={product} categories={categories} />
+        <ProductFields values={product} categories={categories} imageCount={product.images.length} />
         <div className="form-actions"><SubmitButton>সংরক্ষণ করুন</SubmitButton></div>
       </ActionForm>
     </>

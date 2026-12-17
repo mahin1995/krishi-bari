@@ -21,7 +21,10 @@ export function ActionForm({ action, children, className, confirm, resetOnSucces
   const pending = actionPending || transitionPending;
 
   useEffect(() => {
-    if (state?.ok && resetOnSuccess) formRef.current?.reset();
+    if (!state?.ok) return;
+    // Lets client-side helpers inside the form (e.g. the image cropper) clear their own state.
+    formRef.current?.dispatchEvent(new Event('action-success'));
+    if (resetOnSuccess) formRef.current?.reset();
   }, [state, resetOnSuccess]);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {

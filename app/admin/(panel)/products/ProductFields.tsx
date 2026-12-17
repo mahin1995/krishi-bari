@@ -1,3 +1,5 @@
+import { ImageCropInput } from '@/components/admin/ImageCropInput';
+import { MAX_PRODUCT_IMAGES } from '@/lib/product-image';
 import type { listCategories } from '@/lib/services/catalog-admin';
 
 interface Values {
@@ -6,7 +8,7 @@ interface Values {
 }
 
 /** Shared create/edit product fields (server-rendered inside an ActionForm). */
-export function ProductFields({ values = {}, categories }: { values?: Values; categories: Awaited<ReturnType<typeof listCategories>> }) {
+export function ProductFields({ values = {}, categories, imageCount = 0 }: { values?: Values; categories: Awaited<ReturnType<typeof listCategories>>; imageCount?: number }) {
   return (
     <div className="form-grid">
       <label>নাম<input name="name" required maxLength={200} defaultValue={values.name} /></label>
@@ -26,7 +28,7 @@ export function ProductFields({ values = {}, categories }: { values?: Values; ca
       <label className="wide">খোঁজার শব্দ<input name="keywords" maxLength={500} defaultValue={values.keywords} /></label>
       <label className="wide">বিবরণ<textarea name="description" maxLength={5000} defaultValue={values.description} /></label>
       <label className="check"><input type="checkbox" name="active" defaultChecked={values.active ?? true} /> দোকানে দেখাবে</label>
-      <label className="wide">ছবি যোগ করুন (JPEG/PNG/WebP, প্রতিটি সর্বোচ্চ 4 MB, ৮টি পর্যন্ত)<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple /></label>
+      <ImageCropInput max={Math.max(0, MAX_PRODUCT_IMAGES - imageCount)} />
     </div>
   );
 }
