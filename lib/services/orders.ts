@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { num, UserFacingError, withTransaction, type Queryable } from '@/lib/db';
 import { deliveryChargeFor, MAX_QUANTITY } from '@/lib/schemas';
 import { ORDER_STATUS_LABELS } from '@/lib/admin/labels';
+import { applyCoupon } from './coupons';
+import { assertAvailable } from './inventory';
 
 export const ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -11,7 +13,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   PENDING: ['CONFIRMED', 'CANCELLED'],
   CONFIRMED: ['SHIPPED', 'CANCELLED'],
-  SHIPPED: ['DELIVERED'],
+  SHIPPED: ['DELIVERED', 'CANCELLED'], // cancelled after shipping = courier returned it
   DELIVERED: [],
   CANCELLED: [],
 };
@@ -33,6 +35,7 @@ export const CheckoutSchema = z.object({
     .array(z.object({ slug: z.string().min(1).max(80), qty: z.number().int().min(1).max(MAX_QUANTITY) }))
     .min(1, 'কার্ট খালি')
     .max(50),
+  coupon: z.string().trim().max(40).optional(),
 });
 export type CheckoutInput = z.input<typeof CheckoutSchema>;
 
@@ -41,10 +44,10 @@ const toPaisa = (taka: number) => Math.round(taka * 100);
 /**
  * Creates a PENDING order. Prices always come from the database (never from
  * the browser) and are snapshotted into the order, so later price or cost
- * changes do not alter past orders or reports. Stock is NOT touched here; it
- * is deducted when the order is confirmed.
+ * changes do not alter past orders or reports. Stock is NOT touched here: it
+ * is booked when the order is confirmed and leaves when it is delivered.
  */
-export async function createOrder(input: CheckoutInput): Promise<{ orderId: number; total: number }> {
+export async function createOrder(input: CheckoutInput): Promise<{ orderId: number; total: number; discount: number }> {
   const data = CheckoutSchema.parse(input);
 
   // Merge duplicate lines for the same product.
@@ -77,12 +80,15 @@ export async function createOrder(input: CheckoutInput): Promise<{ orderId: numb
     const subtotalPaisa = lines.reduce((sum, l) => sum + toPaisa(l.sell) * l.qty, 0);
     const subtotal = subtotalPaisa / 100;
     const charge = deliveryChargeFor({ charge: num(zone.charge), freeDeliveryAbove: zone.free_delivery_above === null ? null : num(zone.free_delivery_above) }, subtotal);
-    const total = (subtotalPaisa + toPaisa(charge)) / 100;
+    // Free-delivery threshold uses the items total before the coupon.
+    const coupon = data.coupon ? await applyCoupon(tx, data.coupon, subtotal, true) : null;
+    const discount = coupon?.discount ?? 0;
+    const total = (subtotalPaisa - toPaisa(discount) + toPaisa(charge)) / 100;
 
     const [order] = await tx.query<{ id: number }>(
-      `INSERT INTO orders (customer_name, phone, address, delivery_zone_id, delivery_zone_name, delivery_charge, subtotal, total, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDING') RETURNING id`,
-      [data.name, data.phone, data.address, zone.id, zone.name, charge, subtotal, total],
+      `INSERT INTO orders (customer_name, phone, address, delivery_zone_id, delivery_zone_name, delivery_charge, subtotal, total, status, coupon_code, discount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDING', $9, $10) RETURNING id`,
+      [data.name, data.phone, data.address, zone.id, zone.name, charge, subtotal, total, coupon?.code ?? null, discount],
     );
     await tx.query(
       `INSERT INTO order_items (order_id, product_id, product_name, qty, unit_sell_price, unit_cost_price)
@@ -90,7 +96,7 @@ export async function createOrder(input: CheckoutInput): Promise<{ orderId: numb
          FROM jsonb_to_recordset($2::jsonb) AS r("productId" int, name text, qty int, sell numeric, cost numeric)`,
       [order.id, JSON.stringify(lines)],
     );
-    return { orderId: order.id, total };
+    return { orderId: order.id, total, discount };
   });
 }
 
@@ -132,6 +138,7 @@ async function deductStock(tx: Queryable, orderId: number): Promise<void> {
      SELECT product_id, 'OUT', -SUM(qty)::int, 'ORDER', $1 FROM order_items WHERE order_id = $1 GROUP BY product_id`,
     [orderId],
   );
+  await tx.query('UPDATE orders SET stock_deducted = TRUE WHERE id = $1', [orderId]);
 }
 
 async function restoreStock(tx: Queryable, orderId: number): Promise<void> {
@@ -145,19 +152,28 @@ async function restoreStock(tx: Queryable, orderId: number): Promise<void> {
      SELECT product_id, 'RETURN', SUM(qty)::int, 'ORDER', $1 FROM order_items WHERE order_id = $1 GROUP BY product_id`,
     [orderId],
   );
+  await tx.query('UPDATE orders SET stock_deducted = FALSE WHERE id = $1', [orderId]);
 }
 
 export async function changeOrderStatus(orderId: number, next: OrderStatus): Promise<void> {
   await withTransaction(async (tx) => {
     // Row lock: two admins confirming the same order cannot both deduct stock.
-    const [order] = await tx.query<{ status: OrderStatus }>('SELECT status FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
+    const [order] = await tx.query<{ status: OrderStatus; stock_deducted: boolean }>('SELECT status, stock_deducted FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
     if (!order) throw new UserFacingError(`অর্ডার #${orderId} পাওয়া যায়নি`);
     if (!TRANSITIONS[order.status].includes(next)) {
       throw new UserFacingError(`এই অবস্থা বদল করা যায় না: ${ORDER_STATUS_LABELS[order.status]} → ${ORDER_STATUS_LABELS[next]}`);
     }
 
-    if (next === 'CONFIRMED') await deductStock(tx, orderId);
-    if (next === 'CANCELLED' && order.status === 'CONFIRMED') await restoreStock(tx, orderId);
+    // Confirm = book the stock (check it is there, not yet promised to another order).
+    // Deliver = stock actually leaves and the cost is fixed. Cancel = put back whatever left.
+    if (next === 'CONFIRMED') {
+      const lines = await tx.query<{ productId: number; qty: number }>(
+        'SELECT product_id AS "productId", SUM(qty)::int AS qty FROM order_items WHERE order_id = $1 GROUP BY product_id', [orderId],
+      );
+      await assertAvailable(tx, lines, orderId);
+    }
+    if (next === 'DELIVERED' && !order.stock_deducted) await deductStock(tx, orderId);
+    if (next === 'CANCELLED' && order.stock_deducted) await restoreStock(tx, orderId);
 
     await tx.query(
       `UPDATE orders SET status = $2,

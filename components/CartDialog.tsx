@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
-import { placeOrder } from '@/app/actions/checkout';
+import { checkCoupon, placeOrder } from '@/app/actions/checkout';
 import { bnNumber, money } from '@/lib/format';
 import { deliveryChargeFor, MAX_QUANTITY } from '@/lib/schemas';
 import { subtotal, useCart, type CartLines } from './CartProvider';
@@ -139,6 +139,32 @@ function CheckoutView({ directItems }: { directItems: CartLines | null }) {
   const itemTotal = subtotal(items, productMap);
   const zone = zones.find((z) => z.id === zoneId);
   const fee = zone ? deliveryChargeFor(zone, itemTotal) : 0;
+  const [couponInput, setCouponInput] = useState('');
+  const [coupon, setCoupon] = useState<{ code: string; discount: number; forTotal: number } | null>(null);
+  const [couponMsg, setCouponMsg] = useState<string | null>(null);
+  const [checking, startChecking] = useTransition();
+  // A code saved from the offer pop-up is filled in for the customer.
+  useEffect(() => {
+    const saved = window.localStorage.getItem('kb-coupon');
+    if (saved) setCouponInput(saved);
+  }, []);
+  const discount = coupon && coupon.forTotal === itemTotal ? coupon.discount : 0;
+
+  const applyCoupon = () => {
+    const code = couponInput.trim();
+    if (!code) return;
+    setCouponMsg(null);
+    startChecking(async () => {
+      const result = await checkCoupon(code, itemTotal);
+      if (result.ok) {
+        setCoupon({ code: result.code, discount: result.discount, forTotal: itemTotal });
+        setCouponMsg(`কুপন ${result.code} যোগ হয়েছে: ${money(result.discount)} ছাড়`);
+      } else {
+        setCoupon(null);
+        setCouponMsg(result.error);
+      }
+    });
+  };
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -151,12 +177,14 @@ function CheckoutView({ directItems }: { directItems: CartLines | null }) {
         address: String(form.get('address') ?? ''),
         zoneId: zoneId ?? 0,
         items: Object.entries(items).map(([slug, qty]) => ({ slug, qty })),
+        coupon: discount > 0 && coupon ? coupon.code : undefined,
       });
       if (!result.ok) {
         setError(result.error);
         return;
       }
       if (!directItems) clearCart();
+      if (discount > 0) window.localStorage.removeItem('kb-coupon');
       setView({ kind: 'done', orderId: result.orderId, items, total: result.total });
     });
   };
@@ -181,10 +209,24 @@ function CheckoutView({ directItems }: { directItems: CartLines | null }) {
           {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
         </select>
       </label>
+      <div className="coupon-row">
+        <label>
+          কুপন কোড (থাকলে)
+          <input
+            name="coupon" type="text" autoComplete="off" autoCapitalize="characters" maxLength={40} placeholder="যেমন EID10"
+            value={couponInput}
+            onChange={(event) => { setCouponInput(event.target.value); if (coupon) { setCoupon(null); setCouponMsg(null); } }}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyCoupon(); } }}
+          />
+        </label>
+        <button className="button" type="button" onClick={applyCoupon} disabled={checking || !couponInput.trim()}>{checking ? 'দেখা হচ্ছে…' : 'প্রয়োগ করুন'}</button>
+      </div>
+      {couponMsg && <p className={discount > 0 ? 'coupon-ok' : 'form-error'} role="status">{couponMsg}</p>}
       <div aria-live="polite">
         <div className="total-line"><span>পণ্যের মোট</span><strong>{money(itemTotal)}</strong></div>
+        {discount > 0 && <div className="total-line coupon-line"><span>কুপন ছাড় ({coupon?.code})</span><strong>− {money(discount)}</strong></div>}
         <div className="total-line"><span>ডেলিভারি চার্জ</span><strong>{fee === 0 && zone ? 'ফ্রি' : money(fee)}</strong></div>
-        <div className="total-line cart-total"><span>ডেলিভারিসহ মোট</span><strong>{money(itemTotal + fee)}</strong></div>
+        <div className="total-line cart-total"><span>ডেলিভারিসহ মোট</span><strong>{money(itemTotal - discount + fee)}</strong></div>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="button primary" type="submit" disabled={pending}>{pending ? 'অর্ডার পাঠানো হচ্ছে…' : 'অর্ডার নিশ্চিত করুন'}</button>

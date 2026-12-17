@@ -11,7 +11,7 @@ import { getMonthlySeries, getSpendBreakdown, getSummary, getTopProducts, type S
 
 export const metadata = { title: 'মাসিক রিপোর্ট' };
 
-const KIND: Record<SpendKind, string> = { PURCHASE: 'মাল ক্রয়', PRODUCTION: 'উৎপাদন খরচ', EXPENSE: 'অন্যান্য খরচ' };
+const KIND: Record<SpendKind, string> = { PURCHASE: 'মাল ক্রয়', PRODUCTION: 'উৎপাদন খরচ', EXPENSE: 'অন্যান্য খরচ', DAMAGE: 'নষ্ট মাল' };
 const signClass = (n: number) => (n < 0 ? 'num neg' : 'num');
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
@@ -41,16 +41,21 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <div className="table-wrap">
             <table>
               <tbody>
-                <tr><td>বিক্রি ({s.orders}টি অর্ডার ডেলিভারি)</td><td className="num">{tk(s.revenue)}</td></tr>
-                <tr><td>− বিক্রিত পণ্যের খরচ</td><td className="num">{tk(s.cogs)}</td></tr>
+                <tr><td>অনলাইন বিক্রি ({s.orders}টি অর্ডার ডেলিভারি)</td><td className="num">{tk(s.sales)}</td></tr>
+                {s.discount > 0 && <tr><td>− কুপন ছাড়</td><td className="num">{tk(s.discount)}</td></tr>}
+                {s.wholesale > 0 && <tr><td>+ পাইকারি বিক্রি</td><td className="num">{tk(s.wholesale)}</td></tr>}
+                {s.refunds > 0 && <tr><td>− রিফান্ড (ফেরত দেওয়া টাকা)</td><td className="num">{tk(s.refunds)}</td></tr>}
+                <tr className="total"><td>নিট বিক্রি</td><td className="num">{tk(s.revenue)}</td></tr>
+                <tr><td>− বিক্রিত পণ্যের খরচ{s.restockedCost > 0 && <span className="muted"> (ফেরত আসা ভালো মালের {tk(s.restockedCost)} বাদে)</span>}</td><td className="num">{tk(s.cogs)}</td></tr>
                 <tr className="total"><td>মোট লাভ (গ্রস) <span className="muted">· মার্জিন {pct(s.revenue ? (s.grossProfit / s.revenue) * 100 : null)}</span></td><td className={signClass(s.grossProfit)}>{tk(s.grossProfit)}</td></tr>
                 <tr><td>− উৎপাদন খরচ সমন্বয় <span className="muted">(আসল {tk(s.productionCost)} − স্টকে ধরা {tk(s.productionAbsorbed)})</span></td><td className="num">{tk(s.productionAdjustment)}</td></tr>
+                <tr><td>− নষ্ট মাল (ক্ষতি)</td><td className="num">{tk(s.damage)}</td></tr>
                 <tr><td>− অন্যান্য খরচ</td><td className="num">{tk(s.expenses)}</td></tr>
                 <tr className="total"><td>নিট লাভ</td><td className={signClass(s.netProfit)}>{tk(s.netProfit)}</td></tr>
               </tbody>
             </table>
           </div>
-          <p className="muted">বিক্রি ধরা হয় শুধু ডেলিভারি হওয়া অর্ডার থেকে; ডেলিভারি চার্জ বিক্রিতে ধরা হয় না।</p>
+          <p className="muted">অনলাইন বিক্রি ধরা হয় শুধু ডেলিভারি হওয়া অর্ডার থেকে; ডেলিভারি চার্জ বিক্রিতে ধরা হয় না। রিফান্ড যে তারিখে দেওয়া হয়েছে সেই মাসে বাদ যায়।</p>
         </section>
 
         <section>
@@ -113,13 +118,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <h2>মাস অনুযায়ী সারসংক্ষেপ (শেষ ১২ মাস)</h2>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>মাস</th><th className="num">বিক্রি</th><th className="num">মোট লাভ</th><th className="num">উৎপাদন সমন্বয়</th><th className="num">অন্যান্য খরচ</th><th className="num">নিট লাভ</th><th>অবস্থা</th></tr></thead>
+          <thead><tr><th>মাস</th><th className="num">বিক্রি</th><th className="num">মোট লাভ</th><th className="num">উৎপাদন সমন্বয়</th><th className="num">নষ্ট মাল</th><th className="num">অন্যান্য খরচ</th><th className="num">নিট লাভ</th><th>অবস্থা</th></tr></thead>
           <tbody>
             {series.map((r) => (
               <tr key={r.month}>
                 <td><Link href={`/admin/reports?month=${r.month}`}>{monthLabel(r.month)}</Link></td>
                 <td className="num">{tk(r.revenue)}</td><td className={signClass(r.grossProfit)}>{tk(r.grossProfit)}</td><td className="num">{tk(r.productionAdjustment)}</td>
-                <td className="num">{tk(r.expenses)}</td><td className={signClass(r.netProfit)}>{tk(r.netProfit)}</td>
+                <td className="num">{tk(r.damage)}</td><td className="num">{tk(r.expenses)}</td><td className={signClass(r.netProfit)}>{tk(r.netProfit)}</td>
                 <td><span className={`badge ${r.closed ? 'CLOSED' : 'OPEN'}`}>{r.closed ? 'বন্ধ' : 'খোলা'}</span></td>
               </tr>
             ))}

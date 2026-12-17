@@ -13,7 +13,7 @@ const ITEMS = `SELECT r."productId" AS product_id, SUM(r.qty)::int AS qty, SUM(r
  * Adds stock and folds its value into the weighted average cost, one statement for all lines:
  *   newAvg = (stock*avg + qty*unitCost) / (stock + qty)
  */
-export async function addStockAtCost(tx: Queryable, lines: CostLine[], ref: { type: 'IN' | 'ADJUST'; refType: string; refId?: number; note?: string | null }) {
+export async function addStockAtCost(tx: Queryable, lines: CostLine[], ref: { type: 'IN' | 'ADJUST' | 'RETURN'; refType: string; refId?: number; note?: string | null }) {
   await tx.query(
     `WITH items AS (${ITEMS})
      UPDATE products p
@@ -63,6 +63,63 @@ export async function removeStockAtCost(tx: Queryable, lines: CostLine[], ref: {
   );
 }
 
+export interface QtyLine { productId: number; qty: number }
+const QTY_ITEMS = `SELECT r."productId" AS product_id, SUM(r.qty)::int AS qty
+                     FROM jsonb_to_recordset($1::jsonb) AS r("productId" int, qty int) GROUP BY 1`;
+
+/**
+ * Stock that can still be promised: stock − qty booked by confirmed/shipped orders
+ * whose stock has not left yet (stock leaves at delivery). Locks the product rows,
+ * so two confirmations or sales cannot both take the same last units.
+ */
+export async function assertAvailable(tx: Queryable, lines: QtyLine[], excludeOrderId: number | null = null) {
+  const short = await tx.query<{ name: string; available: number }>(
+    `WITH items AS (${QTY_ITEMS}),
+     locked AS (SELECT p.id, p.name, p.stock_qty FROM products p JOIN items ON items.product_id = p.id FOR UPDATE OF p),
+     booked AS (
+       SELECT oi.product_id, SUM(oi.qty)::int AS qty FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        WHERE o.status IN ('CONFIRMED', 'SHIPPED') AND NOT o.stock_deducted AND o.id IS DISTINCT FROM $2::int
+          AND oi.product_id IN (SELECT product_id FROM items)
+        GROUP BY oi.product_id
+     )
+     SELECT l.name, (l.stock_qty - COALESCE(b.qty, 0))::int AS available
+       FROM locked l JOIN items ON items.product_id = l.id LEFT JOIN booked b ON b.product_id = l.id
+      WHERE l.stock_qty - COALESCE(b.qty, 0) < items.qty`,
+    [JSON.stringify(lines), excludeOrderId],
+  );
+  if (short.length) {
+    throw new UserFacingError(`স্টকে যথেষ্ট পণ্য নেই (অন্য নিশ্চিত অর্ডারের মাল বাদে): ${short.map((s) => `${s.name} (আছে ${Math.max(0, s.available)})`).join(', ')}`);
+  }
+}
+
+/**
+ * Takes stock out at the current average cost (average unchanged), all lines in one statement,
+ * and returns each product's unit cost at that moment. Never lets stock go negative.
+ */
+export async function takeStockOut(tx: Queryable, lines: QtyLine[], ref: { refType: string; refId: number; note?: string | null }): Promise<Map<number, number>> {
+  const [result] = await tx.query<{ needed: number; updated: { id: number; cost: string }[] | null; short: string[] }>(
+    `WITH items AS (${QTY_ITEMS}),
+     short AS (SELECT p.name FROM items JOIN products p ON p.id = items.product_id WHERE p.stock_qty < items.qty),
+     upd AS (
+       UPDATE products p SET stock_qty = p.stock_qty - items.qty, updated_at = now()
+         FROM items WHERE p.id = items.product_id AND p.stock_qty >= items.qty
+       RETURNING p.id, p.avg_cost_price
+     )
+     SELECT (SELECT count(*) FROM items)::int AS needed,
+            (SELECT json_agg(json_build_object('id', id, 'cost', avg_cost_price)) FROM upd) AS updated,
+            COALESCE((SELECT array_agg(name) FROM short), '{}') AS short`,
+    [JSON.stringify(lines)],
+  );
+  const updated = result.updated ?? [];
+  if (updated.length < result.needed) throw new UserFacingError(`স্টকে যথেষ্ট পণ্য নেই: ${result.short.join(', ')}`);
+  await tx.query(
+    `INSERT INTO stock_movements (product_id, type, qty, ref_type, ref_id, note)
+     SELECT product_id, 'OUT', -qty, $2::text, $3::int, $4::text FROM (${QTY_ITEMS}) items`,
+    [JSON.stringify(lines), ref.refType, ref.refId, ref.note ?? null],
+  );
+  return new Map(updated.map((u) => [u.id, num(u.cost)]));
+}
+
 /** Records a purchase, adds stock and recomputes the weighted average cost. */
 export async function recordPurchase(input: { vendorId: number; purchaseDate: string; note: string | null; lines: PurchaseLine[] }, userId: number | null = null): Promise<number> {
   if (!input.lines.length) throw new UserFacingError('অন্তত একটি পণ্য যোগ করুন');
@@ -102,9 +159,9 @@ export async function deletePurchase(id: number, reason: string, userId: number)
 }
 
 /**
- * Manual correction. Decrease (damage, loss, count mismatch): average cost unchanged.
- * Increase: give the unit cost of the found / opening stock so the average stays right;
- * without it the current average cost is used (average unchanged), never 0.
+ * Count correction (stock count did not match): only quantity and reason, no price.
+ * The average cost stays as it is. Damage and sales to other businesses have their own
+ * entries (stock-out.ts) so their value shows up in the reports.
  */
 export async function adjustStock(productId: number, delta: number, note: string | null, unitCost: number | null = null): Promise<void> {
   if (!Number.isInteger(delta) || delta === 0) throw new UserFacingError('শূন্য ছাড়া একটি পূর্ণ সংখ্যা দিন (যেমন 5 বা -2)');

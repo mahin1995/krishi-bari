@@ -46,6 +46,7 @@ export async function getOrder(id: number) {
     zone: order.delivery_zone_name as string, deliveryCharge: num(order.delivery_charge), subtotal: num(order.subtotal), total: num(order.total),
     status: order.status as OrderStatus, createdAt: ts('created_at')!, confirmedAt: ts('confirmed_at'), shippedAt: ts('shipped_at'),
     deliveredAt: ts('delivered_at'), cancelledAt: ts('cancelled_at'), lines,
-    grossProfit: lines.reduce((s, l) => s + (l.sell - l.cost) * l.qty, 0),
+    discount: num(order.discount), couponCode: order.coupon_code as string | null, stockDeducted: order.stock_deducted as boolean,
+    grossProfit: lines.reduce((s, l) => s + (l.sell - l.cost) * l.qty, 0) - num(order.discount),
   };
 }

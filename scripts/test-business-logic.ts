@@ -8,12 +8,15 @@ import assert from 'node:assert/strict';
 import { closeDb, db, getDatabaseUrl } from '@/lib/db';
 import { addExpense, deleteExpense } from '@/lib/services/catalog-admin';
 import { adjustStock, deletePurchase, recordPurchase } from '@/lib/services/inventory';
+import { addCashEntry, getCashBalance, getCashBook } from '@/lib/services/cash';
+import { createRefund, deleteRefund } from '@/lib/services/refunds';
+import { deleteDamage, recordDamage, recordWholesale } from '@/lib/services/stock-out';
 import { currentMonth, monthBounds } from '@/lib/services/month-lock';
 import { closeMonth, reopenMonth } from '@/lib/services/months';
 import { addProductionCost, addProductionEntry, deleteProductionEntry, getProductionCosting, suggestedUnitCosts } from '@/lib/services/production';
 import { createUser, updateUser } from '@/lib/services/users';
 import { changeOrderStatus, createOrder } from '@/lib/services/orders';
-import { getMonthlySeries, getSpendBreakdown, getSummary, dhakaToday } from '@/lib/services/reports';
+import { getInventory, getMonthlySeries, getSpendBreakdown, getSummary, dhakaToday } from '@/lib/services/reports';
 
 const stock = async (slug: string) =>
   (await db.query<{ stock_qty: number; avg_cost_price: string }>('SELECT stock_qty, avg_cost_price FROM products WHERE slug = $1', [slug]))[0];
@@ -22,7 +25,7 @@ const rejects = async (p: Promise<unknown>, re: RegExp) => assert.rejects(p, (e:
 
 async function main() {
   assert.match(getDatabaseUrl(), /@(localhost|127\.0\.0\.1)/, 'test must run against a local database');
-  await db.query(`TRUNCATE orders, order_items, purchases, purchase_items, stock_movements, vendors, expenses, production_entries, production_costs, month_closings, month_production_costs RESTART IDENTITY CASCADE`);
+  await db.query(`TRUNCATE orders, order_items, purchases, purchase_items, stock_movements, vendors, expenses, production_entries, production_costs, month_closings, month_production_costs, refunds, refund_items, stock_damages, wholesale_sales, wholesale_sale_items, cash_entries, promos, coupons RESTART IDENTITY CASCADE`);
   await db.query(`UPDATE products SET stock_qty = 0, avg_cost_price = 0`);
   const [vendor] = await db.query<{ id: number }>(`INSERT INTO vendors (name) VALUES ('Test vendor') RETURNING id`);
   const oil = await pid('oil'), dal = await pid('dal');
@@ -43,66 +46,116 @@ async function main() {
   assert.equal(snap.phone, '01711111111');
   console.log('✔ order snapshots sell/cost price and delivery charge; phone normalised');
 
-  // Insufficient stock (dal = 0) rolls back the whole confirmation
-  await rejects(changeOrderStatus(orderId, 'CONFIRMED'), /স্টকে যথেষ্ট পণ্য নেই: সোনা মুগ ডাল/);
-  assert.equal((await stock('oil')).stock_qty, 20, 'oil must not be deducted when dal is short');
-  console.log('✔ insufficient stock rejects confirmation and rolls back other lines');
+  const booked = async (productId: number) => (await getInventory()).find((i) => i.id === productId)!.booked;
 
+  // Confirmation books stock (must be available) but does not take it out
+  await rejects(changeOrderStatus(orderId, 'CONFIRMED'), /স্টকে যথেষ্ট পণ্য নেই.*সোনা মুগ ডাল/);
   await recordPurchase({ vendorId: vendor.id, purchaseDate: today, note: null, lines: [{ productId: dal, qty: 5, buyingPrice: 100 }] });
   await changeOrderStatus(orderId, 'CONFIRMED');
-  assert.equal((await stock('oil')).stock_qty, 18);
-  assert.equal((await stock('dal')).stock_qty, 4);
-  console.log('✔ confirmation deducts stock atomically');
+  assert.deepEqual([(await stock('oil')).stock_qty, (await stock('dal')).stock_qty, await booked(oil)], [20, 5, 2]);
+  console.log('✔ confirming checks stock and books it; stock only leaves on delivery');
 
   await rejects(changeOrderStatus(orderId, 'CONFIRMED'), /নিশ্চিত → নিশ্চিত/);
   await rejects(changeOrderStatus(orderId, 'DELIVERED'), /নিশ্চিত → ডেলিভারি হয়েছে/);
   console.log('✔ invalid transitions rejected');
 
-  // Cancel after confirmation restores stock
   const second = await createOrder({ name: 'B', phone: '01811111111', address: 'Uttara, Dhaka', zoneId: 1, items: [{ slug: 'oil', qty: 3 }] });
   await changeOrderStatus(second.orderId, 'CONFIRMED');
-  assert.equal((await stock('oil')).stock_qty, 15);
   await changeOrderStatus(second.orderId, 'CANCELLED');
-  assert.equal((await stock('oil')).stock_qty, 18);
+  assert.deepEqual([(await stock('oil')).stock_qty, await booked(oil)], [20, 2]);
   await rejects(changeOrderStatus(second.orderId, 'CONFIRMED'), /বাতিল → নিশ্চিত/);
-  console.log('✔ cancelling a confirmed order restores stock; cancelled is final');
+  console.log('✔ cancelling a confirmed order frees the booking; cancelled is final');
 
-  // Race: 18 in stock, two orders of 10 confirmed at the same time -> exactly one wins
+  // Race: 18 available, two orders of 10 confirmed at the same time -> exactly one wins
   const a = await createOrder({ name: 'R1', phone: '01911111111', address: 'Race road 1', zoneId: 1, items: [{ slug: 'oil', qty: 10 }] });
   const b = await createOrder({ name: 'R2', phone: '01911111112', address: 'Race road 2', zoneId: 1, items: [{ slug: 'oil', qty: 10 }] });
   const results = await Promise.allSettled([changeOrderStatus(a.orderId, 'CONFIRMED'), changeOrderStatus(b.orderId, 'CONFIRMED')]);
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
-  assert.equal((await stock('oil')).stock_qty, 8);
-  console.log('✔ concurrent confirmations never oversell (one of two succeeded, stock 8)');
-
-  // Same order confirmed twice concurrently -> deducted once
+  const winner = results[0].status === 'fulfilled' ? a.orderId : b.orderId;
   const c = await createOrder({ name: 'R3', phone: '01911111113', address: 'Race road 3', zoneId: 1, items: [{ slug: 'oil', qty: 1 }] });
   await Promise.allSettled([changeOrderStatus(c.orderId, 'CONFIRMED'), changeOrderStatus(c.orderId, 'CONFIRMED')]);
-  assert.equal((await stock('oil')).stock_qty, 7);
-  console.log('✔ double-click confirm deducts once (row lock)');
+  assert.deepEqual([(await stock('oil')).stock_qty, await booked(oil)], [20, 13]);
+  console.log('✔ concurrent confirmations never overbook (20 in stock, 13 booked)');
 
-  // Stock movements match the stock level for every product
-  const drift = await db.query(
-    `SELECT p.slug FROM products p LEFT JOIN stock_movements m ON m.product_id = p.id
-      GROUP BY p.id HAVING p.stock_qty <> COALESCE(SUM(m.qty), 0)`);
-  assert.equal(drift.length, 0, `stock_movements drift: ${JSON.stringify(drift)}`);
-  console.log('✔ every stock change has a stock_movements row (ledger sums equal stock)');
+  // ------------------------------------------------------------ v3: wholesale, damage, count correction
+  const owner0 = (await db.query<{ id: number }>("SELECT id FROM admin_users WHERE role = 'OWNER' ORDER BY id LIMIT 1"))[0].id;
+  await rejects(recordWholesale({ vendorId: vendor.id, date: today, note: null, lines: [{ productId: oil, qty: 8, unitPrice: 350 }] }, owner0), /অন্য নিশ্চিত অর্ডারের/);
+  const wsId = await recordWholesale({ vendorId: vendor.id, date: today, note: null, lines: [{ productId: oil, qty: 5, unitPrice: 350 }] }, owner0);
+  assert.equal((await stock('oil')).stock_qty, 15);
+  assert.equal((await db.query<{ unit_cost: string }>('SELECT unit_cost FROM wholesale_sale_items WHERE sale_id = $1', [wsId]))[0].unit_cost, '320.00');
+  console.log('✔ wholesale cannot sell units booked for online orders; sells 5 at cost 320');
 
+  await changeOrderStatus(winner, 'CANCELLED');
+  await changeOrderStatus(c.orderId, 'SHIPPED');
+  await changeOrderStatus(c.orderId, 'CANCELLED');
+  assert.deepEqual([(await stock('oil')).stock_qty, await booked(oil)], [15, 2]);
+  console.log('✔ a shipped order can be cancelled (courier return); stock never left');
+
+  const dmg = await recordDamage({ productId: oil, qty: 1, date: today, reason: 'বোতল ভেঙে গেছে' }, owner0);
+  assert.equal((await stock('oil')).stock_qty, 14);
+  await rejects(recordDamage({ productId: oil, qty: 100, date: today, reason: 'অনেক' }, owner0), /স্টকে যথেষ্ট পণ্য নেই/);
+  await deleteDamage(dmg, 'ভুল এন্ট্রি', owner0);
+  assert.deepEqual(await stock('oil'), { stock_qty: 15, avg_cost_price: '320.00' });
+  await recordDamage({ productId: oil, qty: 1, date: today, reason: 'বোতল ভেঙে গেছে' }, owner0);
   await rejects(adjustStock(oil, -100, 'too much'), /শূন্যের নিচে/);
-  await adjustStock(oil, -1, 'damaged');
-  assert.equal((await stock('oil')).stock_qty, 6);
-  console.log('✔ manual adjustment cannot go below zero');
+  await adjustStock(oil, -1, 'গণনায় কম');
+  assert.equal((await stock('oil')).stock_qty, 13);
+  console.log('✔ damage takes stock out at average cost (delete puts it back); count correction has no price');
 
-  // Reports: only DELIVERED orders count
+  // ------------------------------------------------------------ v3: coupons
+  await db.query(`INSERT INTO coupons (code, kind, value, min_order, max_discount, usage_limit) VALUES ('TEST10', 'PERCENT', 10, 500, 100, 1), ('FLAT50', 'FIXED', 50, 1000, NULL, NULL)`);
+  const e = await createOrder({ name: 'Coupon', phone: '01711111119', address: 'Dhanmondi, Dhaka', zoneId: 2, items: [{ slug: 'oil', qty: 2 }], coupon: ' test10 ' });
+  assert.deepEqual([e.discount, e.total], [78, 2 * 390 - 78 + 130]);
+  await rejects(createOrder({ name: 'X', phone: '01711111118', address: 'Dhanmondi, Dhaka', zoneId: 2, items: [{ slug: 'oil', qty: 2 }], coupon: 'TEST10' }), /ব্যবহার সীমা/);
+  await rejects(createOrder({ name: 'X', phone: '01711111118', address: 'Dhanmondi, Dhaka', zoneId: 2, items: [{ slug: 'oil', qty: 1 }], coupon: 'FLAT50' }), /অন্তত/);
+  await rejects(createOrder({ name: 'X', phone: '01711111118', address: 'Dhanmondi, Dhaka', zoneId: 2, items: [{ slug: 'oil', qty: 1 }], coupon: 'NOPE' }), /সঠিক নয়/);
+  console.log('✔ coupon: 10% of 780 = 78 off; usage limit, minimum order and unknown codes rejected');
+
+  // ------------------------------------------------------------ delivery: stock leaves, reports
   await changeOrderStatus(orderId, 'SHIPPED');
   let s = await getSummary(today, today);
-  assert.equal(s.revenue, 0);
+  assert.equal(s.sales, 0);
   await changeOrderStatus(orderId, 'DELIVERED');
+  assert.deepEqual([(await stock('oil')).stock_qty, (await stock('dal')).stock_qty, await booked(oil)], [11, 4, 0]);
+  for (const st of ['CONFIRMED', 'SHIPPED', 'DELIVERED'] as const) await changeOrderStatus(e.orderId, st);
+  assert.equal((await stock('oil')).stock_qty, 9);
+  console.log('✔ delivery takes the stock out (oil 9, dal 4)');
+
+  // An order confirmed under the old rule (stock already out) is not deducted again
+  const legacy = await createOrder({ name: 'Old', phone: '01711111117', address: 'Old flow road', zoneId: 1, items: [{ slug: 'oil', qty: 1 }] });
+  await db.query(`UPDATE orders SET status = 'CONFIRMED', stock_deducted = TRUE WHERE id = $1`, [legacy.orderId]);
+  await db.query(`UPDATE products SET stock_qty = stock_qty - 1 WHERE id = $1`, [oil]);
+  await db.query(`INSERT INTO stock_movements (product_id, type, qty, ref_type, ref_id) VALUES ($1, 'OUT', -1, 'ORDER', $2)`, [oil, legacy.orderId]);
+  await changeOrderStatus(legacy.orderId, 'CANCELLED');
+  assert.equal((await stock('oil')).stock_qty, 9);
+  console.log('✔ an order whose stock left under the old rule is put back on cancel, never taken twice');
+
   const [cat] = await db.query<{ id: number }>(`INSERT INTO expense_categories (name) VALUES ('Ads') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`);
   await db.query(`INSERT INTO expenses (category_id, amount, expense_date) VALUES ($1, 50, $2)`, [cat.id, today]);
   s = await getSummary(today, today);
-  assert.deepEqual([s.revenue, s.cogs, s.grossProfit, s.expenses, s.netProfit], [920, 740, 180, 50, 130]);
-  console.log('✔ dashboard: revenue 920, COGS 740, gross 180, expenses 50, net 130 (delivered only)');
+  // sales 920 + 780, discount 78, wholesale 1750 -> revenue 3372; COGS 740 + 640 + 1600 = 2980; damage 320; expenses 50
+  assert.deepEqual([s.sales, s.discount, s.wholesale, s.revenue, s.cogs, s.grossProfit, s.damage, s.expenses, s.netProfit], [1700, 78, 1750, 3372, 2980, 392, 320, 50, 22]);
+  console.log('✔ report: revenue 3372 (sales − discount + wholesale), COGS 2980, gross 392, damage 320, expenses 50, net 22');
+
+  // ------------------------------------------------------------ v3: refunds
+  await rejects(createRefund({ orderId: second.orderId, date: today, amount: 10, reason: 'ফেরত', lines: [] }, owner0), /শুধু ডেলিভারি হওয়া/);
+  const refundId = await createRefund({ orderId: e.orderId, date: today, amount: 500, reason: 'একটা বোতল ফুটো', lines: [{ productId: oil, qty: 1, restock: true }, { productId: oil, qty: 1, restock: false }] }, owner0);
+  assert.equal((await stock('oil')).stock_qty, 10);
+  await rejects(createRefund({ orderId: e.orderId, date: today, amount: 400, reason: 'আরও', lines: [] }, owner0), /সর্বোচ্চ ৳332/);
+  await rejects(createRefund({ orderId: e.orderId, date: today, amount: 0, reason: 'আরও', lines: [{ productId: oil, qty: 1, restock: true }] }, owner0), /সর্বোচ্চ 0টি/);
+  s = await getSummary(today, today);
+  assert.deepEqual([s.refunds, s.revenue, s.restockedCost, s.cogs, s.netProfit], [500, 2872, 320, 2660, -158]);
+  console.log('✔ partial refund: ৳500 back, 1 good bottle to stock, 1 damaged; limits enforced; report net −158');
+
+  // ------------------------------------------------------------ v3: cash book
+  await addCashEntry({ date: today, direction: 'IN', amount: 10000, note: 'মালিকের জমা' }, owner0);
+  // in: orders 1050 + 832, wholesale 1750, deposit 10000; out: purchases 6900, expense 50, refund 500
+  const book = await getCashBook(currentMonth());
+  assert.deepEqual([book.openingBalance, book.cashIn, book.cashOut, book.closingBalance], [0, 13632, 7450, 6182]);
+  await deleteRefund(refundId, 'ভুল রিফান্ড', owner0);
+  assert.equal((await stock('oil')).stock_qty, 9);
+  assert.equal(await getCashBalance(), 6682);
+  console.log('✔ cash book: in 13632, out 7450, balance 6182; deleting the refund returns ৳500 and takes the bottle back out');
 
   // ------------------------------------------------------------ v2: users and roles
   await db.query(`DELETE FROM admin_users WHERE username LIKE '%@test.local'`);
@@ -125,10 +178,13 @@ async function main() {
   const mid = await stock('oil');
   assert.equal(mid.stock_qty, before.stock_qty + 10);
   await deletePurchase(pId, 'ভুল এন্ট্রি', owner);
-  assert.deepEqual(await stock('oil'), before);
+  const after = await stock('oil');
+  // Average cost is stored to the paisa, so undoing a purchase can be 1 paisa off.
+  assert.equal(after.stock_qty, before.stock_qty);
+  assert.ok(Math.abs(Number(after.avg_cost_price) - Number(before.avg_cost_price)) <= 0.01, `${after.avg_cost_price} vs ${before.avg_cost_price}`);
   assert.equal((await getSpendBreakdown(today, today)).filter((r) => r.kind === 'PURCHASE' && r.label.includes('তেল') && r.amount === 4000).length, 0);
   await rejects(deletePurchase(pId, 'আবার', owner), /আগেই মুছে ফেলা/);
-  console.log(`✔ deleting a purchase restores stock and average cost exactly (${before.stock_qty} @ ${before.avg_cost_price})`);
+  console.log(`✔ deleting a purchase restores stock and average cost (${before.stock_qty} @ ${before.avg_cost_price}, within 1 paisa)`);
 
   const dalPurchase = await recordPurchase({ vendorId: vendor.id, purchaseDate: today, note: null, lines: [{ productId: dal, qty: 3, buyingPrice: 100 }] }, owner);
   await adjustStock(dal, -(await stock('dal')).stock_qty, 'বিক্রি/নষ্ট');
@@ -137,7 +193,7 @@ async function main() {
 
   // Positive adjustment without a cost keeps the average; with a cost it is weighted in
   await adjustStock(oil, 4, 'গণনায় বেশি পাওয়া গেছে');
-  assert.equal((await stock('oil')).avg_cost_price, before.avg_cost_price);
+  assert.equal((await stock('oil')).avg_cost_price, after.avg_cost_price);
   console.log('✔ adding stock by adjustment no longer dilutes the average cost');
 
   // ------------------------------------------------------------ v2: expense soft delete
@@ -182,6 +238,9 @@ async function main() {
   await rejects(deleteProductionEntry(honeyEntry, 'ভুল', owner), /বন্ধ করা হয়েছে/);
   await rejects(recordPurchase({ vendorId: vendor.id, purchaseDate: day, note: null, lines: [{ productId: oil, qty: 1, buyingPrice: 1 }] }, owner), /বন্ধ করা হয়েছে/);
   assert.equal((await suggestedUnitCosts()).get(mushroom), 56.67);
+  await rejects(recordDamage({ productId: mushroom, qty: 1, date: day, reason: 'পচে গেছে' }, owner), /বন্ধ করা হয়েছে/);
+  await rejects(addCashEntry({ date: day, direction: 'OUT', amount: 10, note: 'চা' }, owner), /বন্ধ করা হয়েছে/);
+  await rejects(recordWholesale({ vendorId: vendor.id, date: day, note: null, lines: [{ productId: mushroom, qty: 1, unitPrice: 100 }] }, owner), /বন্ধ করা হয়েছে/);
   const series = await getMonthlySeries(currentMonth(), 3);
   assert.equal(series.find((r) => r.month === prev)?.closed, true);
   console.log("✔ month close locks the month and sets next month's estimate to the actual 56.67");

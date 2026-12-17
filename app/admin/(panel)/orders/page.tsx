@@ -21,7 +21,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader icon="orders" title="অর্ডার" subtitle="অপেক্ষমাণ অর্ডার ফোন করে নিশ্চিত করুন। নিশ্চিত করলে স্টক কমবে।" />
+      <PageHeader icon="orders" title="অর্ডার" subtitle="অপেক্ষমাণ অর্ডার ফোন করে নিশ্চিত করুন। নিশ্চিত করলে মাল বুক হয়; ডেলিভারি হলে স্টক কমে আর টাকা ক্যাশে ঢোকে।" />
       <nav className="tabs" aria-label="অবস্থা অনুযায়ী">
         <Link href={href({ status: undefined, page: undefined })} aria-current={!status ? 'page' : undefined}>সব</Link>
         {ORDER_STATUSES.map((s) => (

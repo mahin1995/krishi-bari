@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/admin/PageHeader';
 import { RevenueChart } from '@/components/admin/RevenueChart';
 import { monthLabel, pct, tk } from '@/lib/admin/format';
 import { requireAdmin } from '@/lib/auth/session';
+import { getCashBalance } from '@/lib/services/cash';
 import { currentMonth } from '@/lib/services/month-lock';
 import { getMonthClosing } from '@/lib/services/months';
 import { dhakaToday, getDailySeries, getExpenseBreakdown, getInventory, getSummary, getTopProducts } from '@/lib/services/reports';
@@ -30,8 +31,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const admin = await requireAdmin();
   if (admin.role === 'STAFF') redirect('/admin/orders');
   const { range, from, to } = resolveRange(await searchParams);
-  const [summary, top, series, expenses, inventory] = await Promise.all([
-    getSummary(from, to), getTopProducts(from, to), getDailySeries(from, to), getExpenseBreakdown(from, to), getInventory(),
+  const [summary, top, series, expenses, inventory, cash] = await Promise.all([
+    getSummary(from, to), getTopProducts(from, to), getDailySeries(from, to), getExpenseBreakdown(from, to), getInventory(), getCashBalance(),
   ]);
   const lowStock = inventory.filter((p) => p.active && p.lowStock);
   const noCost = inventory.filter((p) => p.active && p.avgCostPrice === 0);
@@ -56,6 +57,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <QuickAction href="/admin/purchases" icon="purchase" label="নতুন ক্রয়" />
         <QuickAction href="/admin/production" icon="production" label="উৎপাদন এন্ট্রি" />
         <QuickAction href="/admin/expenses" icon="expense" label="খরচ লিখুন" />
+        <QuickAction href="/admin/cash" icon="money" label="ক্যাশ বই" />
         <QuickAction href="/admin/reports" icon="report" label="মাসিক রিপোর্ট" />
       </div>
 
@@ -86,14 +88,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
 
       <div className="kpis">
-        <Kpi icon="money" label="বিক্রি" value={summary.revenue} hint={`${summary.orders}টি অর্ডার ডেলিভারি`} />
+        <Kpi icon="money" label="নিট বিক্রি" value={summary.revenue}
+          hint={[`${summary.orders}টি অর্ডার`, summary.wholesale ? `পাইকারি ৳${summary.wholesale}` : '', summary.discount ? `ছাড় ৳${summary.discount}` : '', summary.refunds ? `রিফান্ড ৳${summary.refunds}` : ''].filter(Boolean).join(' · ')} />
         <Kpi icon="stock" label="বিক্রিত পণ্যের খরচ" value={summary.cogs} />
         <Kpi icon="trendUp" label="মোট লাভ (গ্রস)" value={summary.grossProfit} hint={summary.revenue ? `মার্জিন ${pct((summary.grossProfit / summary.revenue) * 100)}` : undefined} />
         <Kpi icon="production" label="উৎপাদন খরচ সমন্বয়" value={summary.productionAdjustment} />
+        <Kpi icon="broken" label="নষ্ট মাল" value={summary.damage} />
         <Kpi icon="expense" label="অন্যান্য খরচ" value={summary.expenses} />
         <Kpi icon="report" label="নিট লাভ" value={summary.netProfit} highlight />
+        <Link href="/admin/cash" className="kpi-link"><Kpi icon="money" label="ক্যাশ: এখন হাতে" value={cash} hint="সব সময়ের হিসাব · ক্যাশ বই দেখুন" /></Link>
       </div>
-      <p className="muted small">নিট লাভ = বিক্রি − বিক্রিত পণ্যের খরচ − উৎপাদন খরচ সমন্বয় − অন্যান্য খরচ। শুধু ডেলিভারি হওয়া অর্ডার বিক্রি হিসেবে ধরা হয় ({from} → {to})।</p>
+      <p className="muted small">নিট বিক্রি = ডেলিভারি হওয়া অর্ডার − কুপন ছাড় + পাইকারি বিক্রি − রিফান্ড। নিট লাভ = নিট বিক্রি − বিক্রিত পণ্যের খরচ − উৎপাদন খরচ সমন্বয় − নষ্ট মাল − অন্যান্য খরচ ({from} → {to})।</p>
 
       <section className="card">
         <h2>দৈনিক বিক্রি ও মোট লাভ</h2>

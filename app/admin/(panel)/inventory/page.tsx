@@ -16,28 +16,33 @@ export default async function InventoryPage() {
   const stockValue = items.reduce((s, i) => s + i.stockValue, 0);
   return (
     <>
-      <PageHeader icon="stock" title="স্টক" subtitle="কোন পণ্য কত আছে, গড় ক্রয়মূল্য আর লাভ কত। নাম চাপলে স্টকের ইতিহাস দেখবেন।" />
+      <PageHeader icon="stock" title="স্টক" subtitle="কোন পণ্য কত আছে, কতটা অর্ডারে বুক করা, গড় ক্রয়মূল্য আর লাভ কত। নাম চাপলে স্টকের ইতিহাস দেখবেন।">
+        <Link className="btn" href="/admin/damages">নষ্ট মাল লিখুন</Link>
+        <Link className="btn" href="/admin/wholesale">পাইকারি বিক্রি</Link>
+      </PageHeader>
       <StockHelp />
-      <p className="muted">স্টকে থাকা মালের মোট মূল্য (গড় ক্রয়মূল্যে): <strong>{tk(stockValue)}</strong>। হলুদ সারি = স্টক কম।</p>
+      <p className="muted">স্টকে থাকা মালের মোট মূল্য (গড় ক্রয়মূল্যে): <strong>{tk(stockValue)}</strong>। হলুদ সারি = স্টক কম।
+        &quot;অর্ডারে বুকড&quot; = নিশ্চিত হওয়া অর্ডারের মাল, ডেলিভারি হলে স্টক থেকে বের হবে।</p>
       <div className="table-wrap">
         <table>
           <thead>
-            <tr><th>পণ্য</th><th className="num">স্টক</th><th className="num">গড় ক্রয়মূল্য</th><th className="num">বিক্রয়মূল্য</th><th className="num">প্রতি ইউনিটে লাভ</th><th className="num">মার্জিন</th><th>স্টক সমন্বয় (+/−)</th></tr>
+            <tr><th>পণ্য</th><th className="num">স্টক</th><th className="num">অর্ডারে বুকড</th><th className="num">বিক্রিযোগ্য</th><th className="num">গড় ক্রয়মূল্য</th><th className="num">বিক্রয়মূল্য</th><th className="num">প্রতি ইউনিটে লাভ</th><th className="num">মার্জিন</th><th>গণনা ঠিক করুন (+/−)</th></tr>
           </thead>
           <tbody>
             {items.map((p) => (
               <tr key={p.id} className={[p.lowStock && p.active ? 'low' : '', p.active ? '' : 'inactive'].join(' ').trim() || undefined}>
                 <td><Link href={`/admin/inventory/${p.id}`}>{p.name}</Link>{p.lowStock && p.active && <> <span className="badge low">কম</span></>}{!p.active && ' (লুকানো)'}</td>
                 <td className="num">{p.stockQty}</td>
+                <td className="num">{p.booked || <span className="muted">0</span>}</td>
+                <td className="num"><strong className={p.available <= 0 ? 'neg' : undefined}>{p.available}</strong></td>
                 <td className="num">{p.avgCostPrice > 0 ? tk(p.avgCostPrice) : <span className="muted">খরচ নেই</span>}</td>
                 <td className="num">{tk(p.sellingPrice)}</td>
                 <td className="num">{p.avgCostPrice > 0 ? tk(p.profitPerUnit) : '—'}</td><td className="num">{p.avgCostPrice > 0 ? pct(p.marginPct) : '—'}</td>
                 <td>
                   <ActionForm action={adjustStockAction} className="inline-form" resetOnSuccess>
                     <input type="hidden" name="id" value={p.id} />
-                    <input name="delta" type="number" step={1} required placeholder="যেমন -2" aria-label={`${p.name} সমন্বয়`} />
-                    <input name="unitCost" type="number" min={0} step="0.01" placeholder="দাম/ইউনিট" title="স্টক বাড়ালে: প্রতি ইউনিটের ক্রয়মূল্য (না দিলে বর্তমান গড়ই থাকবে)" aria-label="প্রতি ইউনিটের দাম" />
-                    <input name="note" placeholder="কারণ" maxLength={200} style={{ width: 120 }} aria-label="কারণ" />
+                    <input name="delta" type="number" step={1} required placeholder="যেমন -2" style={{ width: 90 }} aria-label={`${p.name}: কত বাড়বে/কমবে`} />
+                    <input name="note" required minLength={2} placeholder="কারণ (যেমন গণনায় কম)" maxLength={200} style={{ width: 160 }} aria-label="কারণ" />
                     <SubmitButton className="btn small">প্রয়োগ</SubmitButton>
                   </ActionForm>
                 </td>

@@ -245,3 +245,121 @@ CREATE TABLE IF NOT EXISTS month_production_costs (
   actual_unit_cost  NUMERIC(12,2),
   PRIMARY KEY (month, product_id)
 );
+
+-- ============================================================ v3
+-- Stock leaves when an order is DELIVERED (not when confirmed). stock_deducted
+-- records whether this order's stock is out, so a cancel only puts back what left.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS stock_deducted BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Coupon codes (checkout) and the website offer pop-up.
+CREATE TABLE IF NOT EXISTS coupons (
+  id            SERIAL PRIMARY KEY,
+  code          TEXT NOT NULL UNIQUE,                       -- stored upper-case
+  kind          TEXT NOT NULL CHECK (kind IN ('PERCENT', 'FIXED')),
+  value         NUMERIC(12,2) NOT NULL CHECK (value > 0),
+  min_order     NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (min_order >= 0),
+  max_discount  NUMERIC(12,2) CHECK (max_discount IS NULL OR max_discount > 0),
+  starts_on     DATE,
+  ends_on       DATE,
+  usage_limit   INT CHECK (usage_limit IS NULL OR usage_limit > 0),
+  active        BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (kind <> 'PERCENT' OR value <= 100)
+);
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount NUMERIC(12,2) NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS orders_coupon_idx ON orders(coupon_code) WHERE coupon_code IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS promos (
+  id           SERIAL PRIMARY KEY,
+  title        TEXT NOT NULL,
+  body         TEXT,
+  image_url    TEXT,
+  button_text  TEXT,
+  button_link  TEXT,
+  coupon_id    INT REFERENCES coupons(id),
+  starts_on    DATE,
+  ends_on      DATE,
+  active       BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Refunds on delivered orders: money back, optionally goods back to stock.
+CREATE TABLE IF NOT EXISTS refunds (
+  id             SERIAL PRIMARY KEY,
+  order_id       INT NOT NULL REFERENCES orders(id),
+  refund_date    DATE NOT NULL,
+  amount         NUMERIC(12,2) NOT NULL CHECK (amount >= 0),
+  reason         TEXT NOT NULL,
+  created_by     INT REFERENCES admin_users(id),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at     TIMESTAMPTZ,
+  deleted_by     INT REFERENCES admin_users(id),
+  delete_reason  TEXT
+);
+CREATE INDEX IF NOT EXISTS refunds_order_idx ON refunds(order_id);
+CREATE INDEX IF NOT EXISTS refunds_date_idx ON refunds(refund_date) WHERE deleted_at IS NULL;
+CREATE TABLE IF NOT EXISTS refund_items (
+  id          SERIAL PRIMARY KEY,
+  refund_id   INT NOT NULL REFERENCES refunds(id) ON DELETE CASCADE,
+  product_id  INT NOT NULL REFERENCES products(id),
+  qty         INT NOT NULL CHECK (qty > 0),
+  restock     BOOLEAN NOT NULL,                   -- TRUE: good, back to stock; FALSE: returned damaged
+  unit_cost   NUMERIC(12,2) NOT NULL              -- cost snapshot from the order line
+);
+
+-- Damaged / spoiled stock written off (a loss at the average cost of the day).
+CREATE TABLE IF NOT EXISTS stock_damages (
+  id             SERIAL PRIMARY KEY,
+  damage_date    DATE NOT NULL,
+  product_id     INT NOT NULL REFERENCES products(id),
+  qty            INT NOT NULL CHECK (qty > 0),
+  unit_cost      NUMERIC(12,2) NOT NULL,
+  reason         TEXT NOT NULL,
+  created_by     INT REFERENCES admin_users(id),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at     TIMESTAMPTZ,
+  deleted_by     INT REFERENCES admin_users(id),
+  delete_reason  TEXT
+);
+CREATE INDEX IF NOT EXISTS stock_damages_date_idx ON stock_damages(damage_date) WHERE deleted_at IS NULL;
+
+-- Bulk sales to other businesses (vendors table holds both suppliers and buyers).
+CREATE TABLE IF NOT EXISTS wholesale_sales (
+  id             SERIAL PRIMARY KEY,
+  vendor_id      INT NOT NULL REFERENCES vendors(id),
+  sale_date      DATE NOT NULL,
+  note           TEXT,
+  total_amount   NUMERIC(12,2) NOT NULL CHECK (total_amount >= 0),
+  created_by     INT REFERENCES admin_users(id),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at     TIMESTAMPTZ,
+  deleted_by     INT REFERENCES admin_users(id),
+  delete_reason  TEXT
+);
+CREATE INDEX IF NOT EXISTS wholesale_sales_date_idx ON wholesale_sales(sale_date) WHERE deleted_at IS NULL;
+CREATE TABLE IF NOT EXISTS wholesale_sale_items (
+  id          SERIAL PRIMARY KEY,
+  sale_id     INT NOT NULL REFERENCES wholesale_sales(id) ON DELETE CASCADE,
+  product_id  INT NOT NULL REFERENCES products(id),
+  qty         INT NOT NULL CHECK (qty > 0),
+  unit_price  NUMERIC(12,2) NOT NULL CHECK (unit_price >= 0),
+  unit_cost   NUMERIC(12,2) NOT NULL              -- average cost when it left stock
+);
+
+-- Cash book: hand-written cash in/out (owner deposit, withdrawal, opening balance...).
+-- Everything else (orders, refunds, purchases, expenses...) is read from its own table.
+CREATE TABLE IF NOT EXISTS cash_entries (
+  id             SERIAL PRIMARY KEY,
+  entry_date     DATE NOT NULL,
+  direction      TEXT NOT NULL CHECK (direction IN ('IN', 'OUT')),
+  amount         NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+  note           TEXT NOT NULL,
+  created_by     INT REFERENCES admin_users(id),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at     TIMESTAMPTZ,
+  deleted_by     INT REFERENCES admin_users(id),
+  delete_reason  TEXT
+);
+CREATE INDEX IF NOT EXISTS cash_entries_date_idx ON cash_entries(entry_date) WHERE deleted_at IS NULL;
