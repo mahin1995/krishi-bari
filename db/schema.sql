@@ -169,6 +169,14 @@ DO $$ BEGIN
   ALTER TABLE admin_users ADD CONSTRAINT admin_users_role_check CHECK (role IN ('OWNER', 'MANAGER', 'STAFF'));
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
+-- Login is by username. Existing accounts get their email as username (it can be changed on the users page);
+-- email is optional from now on.
+ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS username TEXT;
+UPDATE admin_users SET username = lower(email) WHERE username IS NULL;
+ALTER TABLE admin_users ALTER COLUMN username SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS admin_users_username_key ON admin_users (username);
+ALTER TABLE admin_users ALTER COLUMN email DROP NOT NULL;
+
 -- Soft delete: a wrong entry is marked deleted (with who/why) instead of being removed.
 ALTER TABLE purchases ADD COLUMN IF NOT EXISTS created_by    INT REFERENCES admin_users(id);
 ALTER TABLE purchases ADD COLUMN IF NOT EXISTS deleted_at    TIMESTAMPTZ;

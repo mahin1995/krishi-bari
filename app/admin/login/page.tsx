@@ -16,7 +16,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p>স্বাগতম! চালিয়ে যেতে লগ ইন করুন।</p>
         </div>
         <input type="hidden" name="next" value={next ?? '/admin'} />
-        <label>ইমেইল<input name="email" type="email" autoComplete="username" placeholder="you@example.com" required /></label>
+        <label>ইউজারনেম<input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="যেমন: mahin" required /></label>
         <label>পাসওয়ার্ড<input name="password" type="password" autoComplete="current-password" required /></label>
         <SubmitButton>লগ ইন করুন</SubmitButton>
       </ActionForm>

@@ -12,7 +12,7 @@ export default async function AccountPage() {
     <>
       <PageHeader icon="user" title="আমার অ্যাকাউন্ট" subtitle="আপনার তথ্য ও পাসওয়ার্ড।" />
       <section className="card">
-        <p><strong>{me.name || '—'}</strong> · {me.email}</p>
+        <p><strong>{me.name || '—'}</strong> · ইউজারনেম: <code>{me.username}</code></p>
         <p>ভূমিকা: <strong>{ROLE_LABELS[me.role]}</strong> — {ROLE_HELP[me.role]}</p>
       </section>
       <ActionForm action={changeOwnPasswordAction} className="card" resetOnSuccess>

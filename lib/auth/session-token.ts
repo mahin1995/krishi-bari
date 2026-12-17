@@ -7,7 +7,7 @@ export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 export interface SessionPayload {
   sub: number; // admin_users.id
-  email: string;
+  username: string;
   exp: number; // unix seconds
 }
 

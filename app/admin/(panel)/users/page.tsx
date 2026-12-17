@@ -31,7 +31,7 @@ export default async function UsersPage() {
         <h2>নতুন ইউজার</h2>
         <div className="form-grid">
           <label>নাম<input name="name" required maxLength={100} /></label>
-          <label>ইমেইল (লগ ইনের জন্য)<input name="email" type="email" required autoComplete="off" /></label>
+          <label>ইউজারনেম (লগ ইনের জন্য)<input name="username" required minLength={3} maxLength={64} pattern="[A-Za-z0-9][A-Za-z0-9._@\-]{2,63}" title="ইংরেজি অক্ষর, সংখ্যা আর . _ - ; ফাঁকা জায়গা নয়" autoCapitalize="none" spellCheck={false} autoComplete="off" placeholder="যেমন: rahim" /></label>
           <label>পাসওয়ার্ড (অন্তত ১০ অক্ষর)<input name="password" type="password" required minLength={10} autoComplete="new-password" /></label>
           <label>ভূমিকা<RoleSelect /></label>
         </div>
@@ -40,16 +40,17 @@ export default async function UsersPage() {
 
       <div className="table-wrap">
         <table>
-          <thead><tr><th>নাম</th><th>ইমেইল</th><th>ভূমিকা ও অবস্থা</th><th>নতুন পাসওয়ার্ড</th><th>তৈরি</th></tr></thead>
+          <thead><tr><th>নাম</th><th>ইউজারনেম</th><th>সম্পাদনা</th><th>নতুন পাসওয়ার্ড</th><th>তৈরি</th></tr></thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id} className={u.active ? undefined : 'inactive'}>
                 <td colSpan={1}>{u.name || '—'}{u.id === me.id && ' (আপনি)'}</td>
-                <td>{u.email}</td>
+                <td><code>{u.username}</code></td>
                 <td>
                   <ActionForm action={updateUserAction} className="inline-form">
                     <input type="hidden" name="id" value={u.id} />
                     <input name="name" required maxLength={100} defaultValue={u.name} style={{ width: 120 }} aria-label="নাম" />
+                    <input name="username" required minLength={3} maxLength={64} defaultValue={u.username} style={{ width: 140 }} aria-label="ইউজারনেম" autoCapitalize="none" spellCheck={false} />
                     <RoleSelect value={u.role} />
                     <label className="check"><input type="checkbox" name="active" defaultChecked={u.active} /> সক্রিয়</label>
                     <SubmitButton className="btn small">সংরক্ষণ</SubmitButton>

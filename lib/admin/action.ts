@@ -17,7 +17,7 @@ const PG_MESSAGES: Record<string, string> = {
 
 /** Form field names shown in validation errors. */
 const FIELD_LABELS: Record<string, string> = {
-  name: 'নাম', email: 'ইমেইল', password: 'পাসওয়ার্ড', amount: 'টাকার পরিমাণ', date: 'তারিখ', qty: 'পরিমাণ',
+  name: 'নাম', email: 'ইমেইল', username: 'ইউজারনেম', password: 'পাসওয়ার্ড', amount: 'টাকার পরিমাণ', date: 'তারিখ', qty: 'পরিমাণ',
   unitCost: 'প্রতি ইউনিট খরচ', buyingPrice: 'কেনা দাম', categoryId: 'খাত', productId: 'পণ্য', reason: 'কারণ',
   slug: 'স্লাগ', charge: 'চার্জ', delta: 'পরিমাণ', month: 'মাস', role: 'ভূমিকা', vendorId: 'সরবরাহকারী',
 };
