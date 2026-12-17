@@ -205,3 +205,49 @@ export async function getMonthlySeries(lastMonth: string, count = 12) {
     return { month, closed: closed.has(month), ...figures(byMonth.get(month) ?? new Map()) };
   });
 }
+
+export interface ProductProfit {
+  productId: number;
+  online: { qty: number; revenue: number; cogs: number };
+  wholesale: { qty: number; revenue: number; cogs: number };
+  revenue: number; cogs: number; profit: number; marginPct: number | null;
+}
+
+/**
+ * Per product, in the range: online sales (delivered orders) and wholesale sales,
+ * each with its cost at the time of sale (weighted average of purchases and
+ * own production). Coupon discounts are per order, not per product, so they are
+ * returned as one total. Two queries for all products, none per product.
+ */
+export async function getProductProfit(from: string, to: string): Promise<{ products: Map<number, ProductProfit>; discount: number }> {
+  const [rows, [d]] = await Promise.all([
+    db.query<Record<string, unknown>>(
+      `WITH d AS (${DELIVERED_IN_RANGE}),
+       lines AS (
+         SELECT oi.product_id, 'ONLINE' AS ch, oi.qty, oi.qty * oi.unit_sell_price AS revenue, oi.qty * oi.unit_cost_price AS cogs
+           FROM order_items oi JOIN d ON d.id = oi.order_id
+         UNION ALL
+         SELECT wi.product_id, 'WHOLESALE', wi.qty, wi.qty * wi.unit_price, wi.qty * wi.unit_cost
+           FROM wholesale_sale_items wi JOIN wholesale_sales ws ON ws.id = wi.sale_id
+          WHERE ws.deleted_at IS NULL AND ws.sale_date BETWEEN $1::date AND $2::date
+       )
+       SELECT product_id, ch, SUM(qty)::int AS qty, SUM(revenue) AS revenue, SUM(cogs) AS cogs FROM lines GROUP BY product_id, ch`,
+      [from, to],
+    ),
+    db.query<{ discount: string | null }>(`WITH d AS (${DELIVERED_IN_RANGE}) SELECT SUM(o.discount) AS discount FROM orders o JOIN d ON d.id = o.id`, [from, to]),
+  ]);
+  const products = new Map<number, ProductProfit>();
+  const empty = () => ({ qty: 0, revenue: 0, cogs: 0 });
+  for (const r of rows) {
+    const id = r.product_id as number;
+    const p = products.get(id) ?? { productId: id, online: empty(), wholesale: empty(), revenue: 0, cogs: 0, profit: 0, marginPct: null };
+    const part = { qty: r.qty as number, revenue: num(r.revenue), cogs: num(r.cogs) };
+    if (r.ch === 'ONLINE') p.online = part; else p.wholesale = part;
+    p.revenue = round2(p.online.revenue + p.wholesale.revenue);
+    p.cogs = round2(p.online.cogs + p.wholesale.cogs);
+    p.profit = round2(p.revenue - p.cogs);
+    p.marginPct = p.revenue > 0 ? Math.round((p.profit / p.revenue) * 1000) / 10 : null;
+    products.set(id, p);
+  }
+  return { products, discount: num(d?.discount ?? 0) };
+}

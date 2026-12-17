@@ -296,3 +296,44 @@ details.table-view summary{cursor:pointer;color:var(--a-muted);font-size:13.5px;
 .month-close-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .month-close-row p{margin:0;font-size:15px}
 .month-close .help{margin:14px 0 0}
+
+/* ---------- Product cards with profit report ---------- */
+.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px;margin-top:14px}
+.pcard{display:flex;flex-direction:column;background:#fff;border:1px solid var(--a-line);border-radius:16px;overflow:hidden;box-shadow:var(--a-shadow);transition:transform .15s,box-shadow .15s,border-color .15s}
+.pcard:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(60,40,20,.10);border-color:#E3D6C8}
+.pcard.off{opacity:.72}
+.pcard-img{position:relative;display:block;aspect-ratio:4/3;background:#F6EFE8}
+.pcard-img img{width:100%;height:100%;object-fit:cover;display:block}
+.pcard-noimg{position:absolute;inset:0;display:grid;place-items:center;color:#C9B8A6}
+.pcard-tags{position:absolute;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap}
+.pcard-tags .badge{box-shadow:0 1px 3px rgba(0,0,0,.12);background:#fff}
+.pcard-tags .badge.low{background:#FFEDD5}
+.pcard-body{padding:14px 16px 12px;display:flex;flex-direction:column;gap:10px;flex:1}
+.pcard-body p{margin:0}
+.pcard-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.pcard-head h3{margin:0;font-size:16.5px;line-height:1.35}
+.pcard-head h3 a{color:var(--a-text);text-decoration:none}
+.pcard-head h3 a:hover{color:var(--a-accent)}
+.pcard-price{white-space:nowrap;font-size:15.5px;color:var(--a-accent)}
+.pcard-channels{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pcard-channels div{background:#FBF8F4;border:1px solid #F0E7DD;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}
+.pcard-channels span{font-size:12px;color:var(--a-muted);font-weight:600}
+.pcard-channels strong{font-size:16px;font-variant-numeric:tabular-nums}
+.pcard-channels small{font-size:12.5px;color:var(--a-muted);font-variant-numeric:tabular-nums}
+.pcard-money{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0}
+.pcard-money div{display:flex;flex-direction:column}
+.pcard-money dt{font-size:12px;color:var(--a-muted);font-weight:600}
+.pcard-money dd{margin:0;font-weight:700;font-size:14.5px;font-variant-numeric:tabular-nums}
+.pcard-money dd.pos{color:var(--a-ok)}.pcard-money dd.neg{color:var(--a-err)}
+.margin-bar{position:relative;height:26px;border-radius:8px;background:#F3EEE8;overflow:hidden}
+.margin-bar span{position:absolute;inset:0 auto 0 0;background:#D6D0C8;border-radius:8px}
+.margin-bar.good span{background:linear-gradient(90deg,#86D3A0,#3FA866)}
+.margin-bar.fair span{background:linear-gradient(90deg,#FCD58A,#E8A33A)}
+.margin-bar.bad span{background:linear-gradient(90deg,#F7B0A6,#DC5B4A)}
+.margin-bar em{position:relative;display:block;line-height:26px;padding:0 10px;font-style:normal;font-size:12.5px;font-weight:700;color:#2B2118}
+.pcard-empty{margin:auto 0 0!important;padding:14px;text-align:center;border:1px dashed var(--a-line);border-radius:10px;color:var(--a-muted);font-size:13.5px}
+.pcard-foot{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--a-line)}
+.pcard-foot a{padding:10px;text-align:center;font-weight:600;font-size:14px;text-decoration:none;color:var(--a-accent)}
+.pcard-foot a+a{border-left:1px solid var(--a-line)}
+.pcard-foot a:hover{background:#FBF7F2}
+@media (max-width:640px){.pcards{grid-template-columns:1fr}}
