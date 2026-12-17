@@ -105,16 +105,18 @@ async function main() {
   console.log('✔ dashboard: revenue 920, COGS 740, gross 180, expenses 50, net 130 (delivered only)');
 
   // ------------------------------------------------------------ v2: users and roles
-  await db.query(`DELETE FROM admin_users WHERE email LIKE '%@test.local'`);
-  await createUser({ name: 'মালিক', email: 'owner@test.local', password: 'owner-password-1', role: 'OWNER' });
-  await createUser({ name: 'ম্যানেজার', email: 'manager@test.local', password: 'manager-password-1', role: 'MANAGER' });
-  const userId = async (email: string) => (await db.query<{ id: number }>('SELECT id FROM admin_users WHERE email = $1', [email]))[0].id;
+  await db.query(`DELETE FROM admin_users WHERE username LIKE '%@test.local'`);
+  await createUser({ name: 'মালিক', username: 'owner@test.local', password: 'owner-password-1', role: 'OWNER' });
+  await createUser({ name: 'ম্যানেজার', username: 'manager@test.local', password: 'manager-password-1', role: 'MANAGER' });
+  const userId = async (username: string) => (await db.query<{ id: number }>('SELECT id FROM admin_users WHERE username = $1', [username]))[0].id;
   const owner = await userId('owner@test.local'), manager = await userId('manager@test.local');
-  await rejects(updateUser(owner, { name: 'মালিক', role: 'MANAGER', active: true }, owner), /নিজের ভূমিকা/);
+  await rejects(updateUser(owner, { name: 'মালিক', username: 'owner@test.local', role: 'MANAGER', active: true }, owner), /নিজের ভূমিকা/);
   await db.query(`UPDATE admin_users SET active = FALSE WHERE role = 'OWNER' AND id <> $1`, [owner]);
-  await rejects(updateUser(owner, { name: 'মালিক', role: 'MANAGER', active: true }, manager), /অন্তত একজন সক্রিয় মালিক/);
-  await updateUser(manager, { name: 'ম্যানেজার', role: 'STAFF', active: true }, owner);
-  await db.query(`UPDATE admin_users SET active = TRUE WHERE email NOT LIKE '%@test.local'`);
+  await rejects(updateUser(owner, { name: 'মালিক', username: 'owner@test.local', role: 'MANAGER', active: true }, manager), /অন্তত একজন সক্রিয় মালিক/);
+  await updateUser(manager, { name: 'ম্যানেজার', username: 'manager@test.local', role: 'STAFF', active: true }, owner);
+  await rejects(createUser({ name: 'আরেকজন', username: 'MANAGER@test.local', password: 'another-pass-1', role: 'STAFF' }), /ইউজারনেম আগে থেকেই আছে/);
+  await rejects(updateUser(manager, { name: 'ম্যানেজার', username: 'owner@test.local', role: 'STAFF', active: true }, owner), /ইউজারনেম আগে থেকেই আছে/);
+  await db.query(`UPDATE admin_users SET active = TRUE WHERE username NOT LIKE '%@test.local'`);
   console.log('✔ roles: cannot change own role; the last active owner cannot be removed');
 
   // ------------------------------------------------------------ v2: purchase soft delete reverses stock + avg cost

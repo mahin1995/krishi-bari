@@ -6,10 +6,10 @@ import { db } from '@/lib/db';
 import type { Role } from './roles';
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, verifySession } from './session-token';
 
-export interface AdminUser { id: number; email: string; name: string; role: Role }
+export interface AdminUser { id: number; username: string; name: string; role: Role }
 
-export async function startSession(admin: { id: number; email: string }): Promise<void> {
-  const token = await signSession({ sub: admin.id, email: admin.email, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS });
+export async function startSession(admin: { id: number; username: string }): Promise<void> {
+  const token = await signSession({ sub: admin.id, username: admin.username, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS });
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
@@ -33,7 +33,7 @@ export const requireAdmin = cache(async (): Promise<AdminUser> => {
   const session = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!session) redirect('/admin/login');
   const [admin] = await db.query<AdminUser>(
-    'SELECT id, email, name, role FROM admin_users WHERE id = $1 AND active', [session.sub],
+    'SELECT id, username, name, role FROM admin_users WHERE id = $1 AND active', [session.sub],
   );
   if (!admin) redirect('/admin/login');
   return admin;

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { adminAction, type ActionState } from '@/lib/admin/action';
 import { monthLabel } from '@/lib/admin/format';
 import { ORDER_STATUS_LABELS } from '@/lib/admin/labels';
-import { bool, str, zDate, zId, zMoney, zMonth, zReason } from '@/lib/admin/form';
+import { bool, str, zDate, zId, zMoney, zMonth, zReason, zUsername } from '@/lib/admin/form';
 import { isPasswordHash, verifyPassword } from '@/lib/auth/password';
 import { EVERYONE, OWNER_ONLY, ROLES } from '@/lib/auth/roles';
 import { endSession, startSession } from '@/lib/auth/session';
@@ -40,19 +40,19 @@ function loginSetupError(error: unknown): string {
 }
 
 export async function login(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const parsed = z.object({ email: z.email(), password: z.string().min(1).max(200) })
-    .safeParse({ email: str(fd, 'email')?.toLowerCase(), password: fd.get('password') });
-  if (!parsed.success) return { ok: false, error: 'ইমেইল বা পাসওয়ার্ড সঠিক নয়' };
+  const parsed = z.object({ username: z.string().min(1).max(100), password: z.string().min(1).max(200) })
+    .safeParse({ username: str(fd, 'username')?.toLowerCase(), password: fd.get('password') });
+  if (!parsed.success) return { ok: false, error: 'ইউজারনেম বা পাসওয়ার্ড সঠিক নয়' };
 
   const secret = process.env.SESSION_SECRET;
   if (!secret || secret.length < 32) {
     return { ok: false, error: 'সার্ভার সেটআপ: SESSION_SECRET নেই বা ৩২ অক্ষরের কম। Vercel → Settings → Environment Variables-এ যোগ করে আবার deploy করুন।' };
   }
 
-  let row: { id: number; email: string; password_hash: string; active: boolean } | undefined;
+  let row: { id: number; username: string; password_hash: string; active: boolean } | undefined;
   try {
-    [row] = await db.query<{ id: number; email: string; password_hash: string; active: boolean }>(
-      'SELECT id, email, password_hash, active FROM admin_users WHERE email = $1', [parsed.data.email],
+    [row] = await db.query<{ id: number; username: string; password_hash: string; active: boolean }>(
+      'SELECT id, username, password_hash, active FROM admin_users WHERE username = $1', [parsed.data.username],
     );
   } catch (error) {
     console.error('[admin] login failed', error);
@@ -71,8 +71,8 @@ export async function login(_prev: ActionState, fd: FormData): Promise<ActionSta
       return { ok: false, error: 'এই ইউজারের সংরক্ষিত পাসওয়ার্ড hash ভুল। পুরো hash দিয়ে admin INSERT আবার চালান।' };
     }
   }
-  // Same generic message for unknown email and wrong password.
-  if (!row || !valid) return { ok: false, error: 'ইমেইল বা পাসওয়ার্ড সঠিক নয়' };
+  // Same generic message for unknown username and wrong password.
+  if (!row || !valid) return { ok: false, error: 'ইউজারনেম বা পাসওয়ার্ড সঠিক নয়' };
   if (!row.active) return { ok: false, error: 'এই অ্যাকাউন্টটি বন্ধ করা আছে। মালিকের সাথে যোগাযোগ করুন।' };
 
   await startSession(row);
@@ -341,8 +341,8 @@ export async function reopenMonthAction(_prev: ActionState, fd: FormData): Promi
 // ---------------------------------------------------------------- users (owner) and own account
 export async function createUserAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return adminAction(async () => {
-    const d = z.object({ name: z.string().trim().min(1, 'নাম দিন').max(100), email: z.email('সঠিক ইমেইল দিন'), password: zPassword, role: z.enum(ROLES) })
-      .parse({ name: str(fd, 'name'), email: str(fd, 'email')?.toLowerCase(), password: fd.get('password'), role: fd.get('role') });
+    const d = z.object({ name: z.string().trim().min(1, 'নাম দিন').max(100), username: zUsername, password: zPassword, role: z.enum(ROLES) })
+      .parse({ name: str(fd, 'name'), username: str(fd, 'username') ?? '', password: fd.get('password'), role: fd.get('role') });
     await users.createUser(d);
     revalidatePath('/admin/users');
     return `${d.name}-এর অ্যাকাউন্ট তৈরি হয়েছে`;
@@ -351,8 +351,8 @@ export async function createUserAction(_prev: ActionState, fd: FormData): Promis
 
 export async function updateUserAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
   return adminAction(async (user) => {
-    const d = z.object({ name: z.string().trim().min(1, 'নাম দিন').max(100), role: z.enum(ROLES) })
-      .parse({ name: str(fd, 'name'), role: fd.get('role') });
+    const d = z.object({ name: z.string().trim().min(1, 'নাম দিন').max(100), username: zUsername, role: z.enum(ROLES) })
+      .parse({ name: str(fd, 'name'), username: str(fd, 'username') ?? '', role: fd.get('role') });
     await users.updateUser(idFrom(fd), { ...d, active: bool(fd, 'active') }, user.id);
     revalidatePath('/admin/users');
     return 'ইউজার হালনাগাদ হয়েছে';

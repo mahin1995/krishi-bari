@@ -14,7 +14,7 @@ const todayLabel = () =>
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
   const [{ pending }] = await db.query<{ pending: number }>(`SELECT count(*)::int AS pending FROM orders WHERE status = 'PENDING'`);
-  const name = admin.name || admin.email;
+  const name = admin.name || admin.username;
 
   const sidebar = (
     <>

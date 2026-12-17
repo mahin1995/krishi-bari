@@ -12,3 +12,7 @@ export const zId = z.coerce.number().int().positive();
 export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'তারিখ দিন (YYYY-MM-DD)');
 export const zMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'মাস দিন (YYYY-MM)');
 export const zReason = z.string({ error: 'কারণ লিখুন' }).trim().min(3, 'কারণ লিখুন (অন্তত ৩ অক্ষর)').max(300);
+
+/** Login name: lower-case letters, digits and . _ - @ (old accounts use their email). */
+export const zUsername = z.string().trim().toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._@-]{2,63}$/, 'ইউজারনেম ৩–৬৪ অক্ষরের হবে: ইংরেজি ছোট হাতের অক্ষর, সংখ্যা আর . _ - চলবে, ফাঁকা জায়গা নয়');
