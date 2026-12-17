@@ -31,9 +31,7 @@ export default async function WholesalePage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader icon="handshake" title="পাইকারি বিক্রি" subtitle="অন্য ব্যবসায়ী / দোকানের কাছে একসাথে বিক্রি। স্টক কমে, টাকা ক্যাশে ঢোকে, লাভ রিপোর্টে আসে।">
-        <Link className="btn ghost" href="/admin/inventory">← স্টক</Link>
-      </PageHeader>
+      <PageHeader icon="handshake" title="পাইকারি বিক্রি" subtitle="অন্য ব্যবসায়ী / দোকানের কাছে একসাথে বিক্রি। স্টক কমে, টাকা ক্যাশে ঢোকে, লাভ রিপোর্টে আসে।" />
       <MonthPicker month={month} />
       <ClosedMonthNote closed={closing.closed} />
       {!closing.closed && (vendors.length === 0 ? (

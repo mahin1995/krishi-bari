@@ -46,10 +46,10 @@ export function ActionForm({ action, children, className, confirm, resetOnSucces
   );
 }
 
-export function SubmitButton({ children, className = 'btn primary', name, value, disabled = false }: { children: ReactNode; className?: string; name?: string; value?: string; disabled?: boolean }) {
+export function SubmitButton({ children, className = 'btn primary', name, value }: { children: ReactNode; className?: string; name?: string; value?: string }) {
   const pending = useContext(PendingContext);
   return (
-    <button className={className} type="submit" disabled={pending || disabled} name={name} value={value} aria-busy={pending}>
+    <button className={className} type="submit" disabled={pending} name={name} value={value} aria-busy={pending}>
       {children}
     </button>
   );

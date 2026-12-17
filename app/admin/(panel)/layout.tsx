@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { logout } from '@/app/admin/actions';
 import { AdminIcon } from '@/components/admin/AdminIcon';
 import { AdminShell } from '@/components/admin/AdminShell';
+import { SectionTabs } from '@/components/admin/SectionTabs';
 import { ROLE_LABELS } from '@/lib/auth/roles';
 import { requireAdmin } from '@/lib/auth/session';
 import { db } from '@/lib/db';
@@ -39,5 +40,5 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     </>
   );
 
-  return <AdminShell sidebar={sidebar} topbar={topbar}>{children}</AdminShell>;
+  return <AdminShell sidebar={sidebar} topbar={topbar}><SectionTabs role={admin.role} />{children}</AdminShell>;
 }
