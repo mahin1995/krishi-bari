@@ -120,16 +120,21 @@ export async function takeStockOut(tx: Queryable, lines: QtyLine[], ref: { refTy
   return new Map(updated.map((u) => [u.id, num(u.cost)]));
 }
 
-/** Records a purchase, adds stock and recomputes the weighted average cost. */
-export async function recordPurchase(input: { vendorId: number; purchaseDate: string; note: string | null; lines: PurchaseLine[] }, userId: number | null = null): Promise<number> {
+/**
+ * Records a purchase, adds stock and recomputes the weighted average cost.
+ * `paidAmount` is what was paid on the day (default: the whole bill); the rest is owed to the supplier.
+ */
+export async function recordPurchase(input: { vendorId: number; purchaseDate: string; note: string | null; lines: PurchaseLine[]; paidAmount?: number }, userId: number | null = null): Promise<number> {
   if (!input.lines.length) throw new UserFacingError('অন্তত একটি পণ্য যোগ করুন');
   const totalPaisa = input.lines.reduce((s, l) => s + Math.round(l.buyingPrice * 100) * l.qty, 0);
+  const paidPaisa = input.paidAmount === undefined ? totalPaisa : Math.round(input.paidAmount * 100);
+  if (paidPaisa < 0 || paidPaisa > totalPaisa) throw new UserFacingError(`দেওয়া টাকা ০ থেকে বিলের মোট ৳${totalPaisa / 100}-এর মধ্যে হতে হবে`);
 
   return withTransaction(async (tx) => {
     await assertMonthOpen(tx, input.purchaseDate);
     const [purchase] = await tx.query<{ id: number }>(
-      'INSERT INTO purchases (vendor_id, purchase_date, note, total_amount, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-      [input.vendorId, input.purchaseDate, input.note, totalPaisa / 100, userId],
+      'INSERT INTO purchases (vendor_id, purchase_date, note, total_amount, paid_amount, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+      [input.vendorId, input.purchaseDate, input.note, totalPaisa / 100, paidPaisa / 100, userId],
     );
     await tx.query(
       `INSERT INTO purchase_items (purchase_id, product_id, qty, buying_price)
@@ -184,7 +189,7 @@ export async function adjustStock(productId: number, delta: number, note: string
 
 export async function listPurchases(includeDeleted = false, limit = 50) {
   const rows = await db.query<Record<string, unknown>>(
-    `SELECT pu.id, pu.purchase_date::text AS purchase_date, pu.note, pu.total_amount, v.name AS vendor_name,
+    `SELECT pu.id, pu.purchase_date::text AS purchase_date, pu.note, pu.total_amount, pu.paid_amount, pu.vendor_id, v.name AS vendor_name,
             pu.deleted_at, pu.delete_reason, u.name AS created_by, du.name AS deleted_by,
             COALESCE(string_agg(pr.name || ' × ' || pi.qty || ' @ ৳' || pi.buying_price, ', ' ORDER BY pi.id), '') AS items
        FROM purchases pu
@@ -201,7 +206,7 @@ export async function listPurchases(includeDeleted = false, limit = 50) {
   );
   return rows.map((r) => ({
     id: r.id as number, date: r.purchase_date as string, note: r.note as string | null,
-    total: num(r.total_amount), vendor: r.vendor_name as string, items: r.items as string, createdBy: (r.created_by as string | null) ?? '',
+    total: num(r.total_amount), paid: num(r.paid_amount), vendorId: r.vendor_id as number, vendor: r.vendor_name as string, items: r.items as string, createdBy: (r.created_by as string | null) ?? '',
     deleted: r.deleted_at !== null, deleteReason: r.delete_reason as string | null, deletedBy: (r.deleted_by as string | null) ?? '',
   }));
 }

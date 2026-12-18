@@ -363,3 +363,37 @@ CREATE TABLE IF NOT EXISTS cash_entries (
   delete_reason  TEXT
 );
 CREATE INDEX IF NOT EXISTS cash_entries_date_idx ON cash_entries(entry_date) WHERE deleted_at IS NULL;
+
+-- Supplier dues. A purchase records how much was paid on the day (paid_amount); the rest is owed
+-- to the supplier until a vendor_payments row pays it. Due = opening_due + purchases − paid.
+-- Existing purchases are backfilled as fully paid, so past cash-book balances do not change.
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS paid_amount NUMERIC(12,2);
+UPDATE purchases SET paid_amount = total_amount WHERE paid_amount IS NULL;
+ALTER TABLE purchases ALTER COLUMN paid_amount SET NOT NULL;
+DO $$ BEGIN
+  ALTER TABLE purchases ADD CONSTRAINT purchases_paid_check CHECK (paid_amount >= 0 AND paid_amount <= total_amount);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Money already owed to the supplier before it was entered here.
+ALTER TABLE vendors ADD COLUMN IF NOT EXISTS opening_due NUMERIC(12,2) NOT NULL DEFAULT 0;
+DO $$ BEGIN
+  ALTER TABLE vendors ADD CONSTRAINT vendors_opening_due_check CHECK (opening_due >= 0);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Later payments to a supplier. Every payment is cash out in the cash book; method is a label.
+CREATE TABLE IF NOT EXISTS vendor_payments (
+  id             SERIAL PRIMARY KEY,
+  vendor_id      INT NOT NULL REFERENCES vendors(id),
+  payment_date   DATE NOT NULL,
+  amount         NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+  method         TEXT NOT NULL DEFAULT 'CASH' CHECK (method IN ('CASH', 'BANK', 'MOBILE')),
+  purchase_id    INT REFERENCES purchases(id),
+  note           TEXT,
+  created_by     INT REFERENCES admin_users(id),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  deleted_at     TIMESTAMPTZ,
+  deleted_by     INT REFERENCES admin_users(id),
+  delete_reason  TEXT
+);
+CREATE INDEX IF NOT EXISTS vendor_payments_vendor_idx ON vendor_payments(vendor_id, payment_date) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS vendor_payments_date_idx ON vendor_payments(payment_date) WHERE deleted_at IS NULL;

@@ -2,6 +2,7 @@ import { deleteVendorAction, saveVendorAction } from '@/app/admin/actions';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { MANAGEMENT } from '@/lib/auth/roles';
+import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { listVendors } from '@/lib/services/catalog-admin';
 
@@ -17,6 +18,8 @@ function VendorFields({ v }: { v?: Vendor }) {
       <label>ফোন<input name="phone" maxLength={30} defaultValue={v?.phone ?? ''} /></label>
       <label>ঠিকানা<input name="address" maxLength={500} defaultValue={v?.address ?? ''} /></label>
       <label>নোট<input name="note" maxLength={1000} defaultValue={v?.note ?? ''} /></label>
+      <label>আগের বাকি (৳)<input name="openingDue" type="number" min={0} step="0.01" defaultValue={v?.openingDue || ''} placeholder="0"
+        title="এই হিসাব শুরুর আগে থেকেই এই সরবরাহকারীর কাছে যত টাকা বাকি ছিল" /></label>
     </div>
   );
 }
@@ -39,6 +42,7 @@ export default async function VendorsPage() {
             <div className="form-actions">
               <SubmitButton className="btn">সংরক্ষণ</SubmitButton>
               <span className="muted">{v.purchases}টি লেনদেন</span>
+              <Link className="btn small ghost" href={`/admin/payables/${v.id}`}>খাতা ও বাকি →</Link>
             </div>
           </ActionForm>
           {v.purchases === 0 && (

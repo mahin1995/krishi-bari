@@ -39,20 +39,21 @@ export async function saveZone(id: number | null, d: { name: string; charge: num
 }
 
 // ---- Vendors ----
-export const listVendors = () =>
-  db.query<{ id: number; name: string; phone: string | null; address: string | null; note: string | null; purchases: number }>(
-    `SELECT v.id, v.name, v.phone, v.address, v.note,
-            (count(p.id) + (SELECT count(*) FROM wholesale_sales ws WHERE ws.vendor_id = v.id))::int AS purchases
-       FROM vendors v LEFT JOIN purchases p ON p.vendor_id = v.id
-      GROUP BY v.id ORDER BY v.name`,
-  );
+export const listVendors = async () =>
+  (await db.query<{ id: number; name: string; phone: string | null; address: string | null; note: string | null; opening_due: string; purchases: number }>(
+    `SELECT v.id, v.name, v.phone, v.address, v.note, v.opening_due,
+            ((SELECT count(*) FROM purchases p WHERE p.vendor_id = v.id)
+             + (SELECT count(*) FROM wholesale_sales ws WHERE ws.vendor_id = v.id)
+             + (SELECT count(*) FROM vendor_payments vp WHERE vp.vendor_id = v.id))::int AS purchases
+       FROM vendors v ORDER BY v.name`,
+  )).map(({ opening_due, ...v }) => ({ ...v, openingDue: num(opening_due) }));
 
-export async function saveVendor(id: number | null, d: { name: string; phone: string | null; address: string | null; note: string | null }) {
-  const values = [d.name, d.phone, d.address, d.note];
+export async function saveVendor(id: number | null, d: { name: string; phone: string | null; address: string | null; note: string | null; openingDue: number }) {
+  const values = [d.name, d.phone, d.address, d.note, d.openingDue];
   if (id === null) {
-    await db.query('INSERT INTO vendors (name, phone, address, note) VALUES ($1,$2,$3,$4)', values);
+    await db.query('INSERT INTO vendors (name, phone, address, note, opening_due) VALUES ($1,$2,$3,$4,$5)', values);
   } else {
-    const rows = await db.query('UPDATE vendors SET name=$2, phone=$3, address=$4, note=$5 WHERE id=$1 RETURNING id', [id, ...values]);
+    const rows = await db.query('UPDATE vendors SET name=$2, phone=$3, address=$4, note=$5, opening_due=$6 WHERE id=$1 RETURNING id', [id, ...values]);
     if (!rows.length) throw new UserFacingError('সরবরাহকারী পাওয়া যায়নি');
   }
 }

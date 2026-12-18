@@ -4,13 +4,14 @@ import { assertMonthOpen, monthBounds } from './month-lock';
 
 /**
  * Cash book. Money in: delivered orders (what the customer paid, delivery included) and
- * wholesale sales. Money out: refunds, purchases, expenses, production costs. Plus
+ * wholesale sales. Money out: refunds, what was paid for purchases on the day, later payments
+ * to suppliers (any method counts as cash), expenses, production costs. Plus
  * hand-written entries (opening balance, owner deposit / withdrawal...). Assumes
  * everything is paid in cash on its entry date. Nothing is stored twice: rows are
  * read from their own tables. Soft-deleted rows never count.
  */
 const TZ = 'Asia/Dhaka';
-export type CashKind = 'ORDER' | 'WHOLESALE' | 'REFUND' | 'PURCHASE' | 'EXPENSE' | 'PRODUCTION' | 'MANUAL';
+export type CashKind = 'ORDER' | 'WHOLESALE' | 'REFUND' | 'PURCHASE' | 'VENDOR_PAYMENT' | 'EXPENSE' | 'PRODUCTION' | 'MANUAL';
 
 /** $1 = from (inclusive), $2 = to (inclusive). amount is signed: + in, − out. */
 const CASH_FACTS = `
@@ -27,9 +28,15 @@ const CASH_FACTS = `
   SELECT r.refund_date, 'REFUND', r.order_id, 'রিফান্ড · অর্ডার #' || r.order_id, -r.amount
     FROM refunds r WHERE r.deleted_at IS NULL AND r.amount > 0 AND r.refund_date BETWEEN $1::date AND $2::date
   UNION ALL
-  SELECT pu.purchase_date, 'PURCHASE', pu.id, 'ক্রয় · ' || v.name, -pu.total_amount
+  SELECT pu.purchase_date, 'PURCHASE', pu.id,
+         'ক্রয় · ' || v.name || CASE WHEN pu.paid_amount < pu.total_amount THEN ' (বাকি ৳' || trim_scale(pu.total_amount - pu.paid_amount) || ')' ELSE '' END,
+         -pu.paid_amount
     FROM purchases pu JOIN vendors v ON v.id = pu.vendor_id
-   WHERE pu.deleted_at IS NULL AND pu.purchase_date BETWEEN $1::date AND $2::date
+   WHERE pu.deleted_at IS NULL AND pu.paid_amount > 0 AND pu.purchase_date BETWEEN $1::date AND $2::date
+  UNION ALL
+  SELECT vp.payment_date, 'VENDOR_PAYMENT', vp.vendor_id, 'সরবরাহকারীকে পরিশোধ · ' || v.name, -vp.amount
+    FROM vendor_payments vp JOIN vendors v ON v.id = vp.vendor_id
+   WHERE vp.deleted_at IS NULL AND vp.payment_date BETWEEN $1::date AND $2::date
   UNION ALL
   SELECT e.expense_date, 'EXPENSE', e.id, 'খরচ · ' || c.name || COALESCE(' · ' || e.note, ''), -e.amount
     FROM expenses e JOIN expense_categories c ON c.id = e.category_id

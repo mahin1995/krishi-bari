@@ -15,11 +15,11 @@ import { dhakaToday } from '@/lib/services/reports';
 export const metadata = { title: 'ক্যাশ বই' };
 
 const KIND: Record<CashKind, string> = {
-  ORDER: 'অনলাইন অর্ডার', WHOLESALE: 'পাইকারি বিক্রি', REFUND: 'রিফান্ড', PURCHASE: 'মাল ক্রয়',
+  ORDER: 'অনলাইন অর্ডার', WHOLESALE: 'পাইকারি বিক্রি', REFUND: 'রিফান্ড', PURCHASE: 'মাল ক্রয়', VENDOR_PAYMENT: 'সরবরাহকারীকে পরিশোধ',
   EXPENSE: 'অন্যান্য খরচ', PRODUCTION: 'উৎপাদন খরচ', MANUAL: 'হাতে লেখা',
 };
 const linkFor = (kind: CashKind, refId: number) =>
-  kind === 'ORDER' || kind === 'REFUND' ? `/admin/orders/${refId}` : kind === 'PURCHASE' ? '/admin/purchases' : kind === 'WHOLESALE' ? '/admin/wholesale'
+  kind === 'ORDER' || kind === 'REFUND' ? `/admin/orders/${refId}` : kind === 'PURCHASE' ? '/admin/purchases' : kind === 'VENDOR_PAYMENT' ? `/admin/payables/${refId}` : kind === 'WHOLESALE' ? '/admin/wholesale'
     : kind === 'EXPENSE' ? '/admin/expenses' : kind === 'PRODUCTION' ? '/admin/production' : null;
 
 export default async function CashPage({ searchParams }: { searchParams: Promise<{ month?: string; deleted?: string }> }) {

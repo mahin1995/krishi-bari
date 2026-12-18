@@ -15,6 +15,7 @@ import { catalogChanged } from '@/lib/revalidate';
 import * as catalog from '@/lib/services/catalog-admin';
 import { deletePurchase, recordPurchase } from '@/lib/services/inventory';
 import * as cash from '@/lib/services/cash';
+import * as payables from '@/lib/services/payables';
 import * as coupons from '@/lib/services/coupons';
 import * as promos from '@/lib/services/promos';
 import * as refunds from '@/lib/services/refunds';
@@ -176,9 +177,10 @@ export async function saveVendorAction(_prev: ActionState, fd: FormData): Promis
   return adminAction(async () => {
     const d = z.object({
       name: z.string().min(1).max(200), phone: z.string().max(30).nullable(), address: z.string().max(500).nullable(), note: z.string().max(1000).nullable(),
-    }).parse({ name: str(fd, 'name'), phone: str(fd, 'phone') ?? null, address: str(fd, 'address') ?? null, note: str(fd, 'note') ?? null });
+      openingDue: zMoney,
+    }).parse({ name: str(fd, 'name'), phone: str(fd, 'phone') ?? null, address: str(fd, 'address') ?? null, note: str(fd, 'note') ?? null, openingDue: str(fd, 'openingDue') ?? 0 });
     await catalog.saveVendor(optionalId(fd), d);
-    revalidatePath('/admin/vendors');
+    revalidatePath('/admin', 'layout');
     return 'সরবরাহকারী সংরক্ষণ হয়েছে';
   });
 }
@@ -199,15 +201,21 @@ export async function recordPurchaseAction(_prev: ActionState, fd: FormData): Pr
     const lines = z.array(z.object({ productId: zId, qty: z.coerce.number().int().min(1).max(1_000_000), buyingPrice: zMoney }))
       .min(1, 'অন্তত একটি পণ্য যোগ করুন')
       .parse(productIds.map((productId, i) => ({ productId, qty: qtys[i], buyingPrice: prices[i] })).filter((l) => l.productId !== ''));
+    // FULL: whole bill paid now (default) · NONE: all on credit · PART: paidAmount now, rest owed.
+    const mode = z.enum(['FULL', 'NONE', 'PART']).catch('FULL').parse(fd.get('paidMode'));
+    const total = lines.reduce((s, l) => s + Math.round(l.buyingPrice * 100) * l.qty, 0) / 100;
+    const paidAmount = mode === 'FULL' ? total : mode === 'NONE' ? 0 : zMoney.parse(str(fd, 'paidAmount'));
     const id = await recordPurchase({
       vendorId: idFrom(fd, 'vendorId'),
       purchaseDate: zDate.parse(str(fd, 'purchaseDate')),
       note: str(fd, 'note') ?? null,
       lines,
+      paidAmount,
     }, user.id);
     await catalogChanged();
     revalidatePath('/admin', 'layout');
-    return `ক্রয় #${id} সংরক্ষণ হয়েছে; স্টক ও গড় ক্রয়মূল্য হালনাগাদ হয়েছে`;
+    const due = Math.round((total - paidAmount) * 100) / 100;
+    return `ক্রয় #${id} সংরক্ষণ হয়েছে; স্টক ও গড় ক্রয়মূল্য হালনাগাদ হয়েছে${due > 0 ? `। সরবরাহকারীর কাছে বাকি রইল ৳${due}` : ''}`;
   });
 }
 
@@ -218,6 +226,30 @@ export async function deletePurchaseAction(_prev: ActionState, fd: FormData): Pr
     await catalogChanged();
     revalidatePath('/admin', 'layout');
     return `ক্রয় #${id} মুছে ফেলা হয়েছে; স্টক ও গড় ক্রয়মূল্য আগের অবস্থায় ফেরানো হয়েছে`;
+  });
+}
+
+// ---------------------------------------------------------------- supplier dues
+export async function recordVendorPaymentAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    const d = z.object({
+      vendorId: zId, date: zDate, amount: zMoney.refine((n) => n > 0, 'শূন্যের বেশি টাকা দিন'),
+      method: z.enum(payables.PAYMENT_METHODS), purchaseId: zId.nullable(), note: z.string().max(500).nullable(),
+    }).parse({
+      vendorId: fd.get('vendorId'), date: str(fd, 'date'), amount: str(fd, 'amount'), method: fd.get('method') ?? 'CASH',
+      purchaseId: str(fd, 'purchaseId') ?? null, note: str(fd, 'note') ?? null,
+    });
+    const { due } = await payables.recordVendorPayment(d, user.id);
+    revalidatePath('/admin', 'layout');
+    return `৳${d.amount} পরিশোধ লেখা হয়েছে, ক্যাশ বই থেকেও বাদ গেছে। ${due > 0 ? `এখন বাকি ৳${due}` : due < 0 ? `অগ্রিম দেওয়া আছে ৳${-due}` : 'আর কোনো বাকি নেই'}`;
+  });
+}
+
+export async function deleteVendorPaymentAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  return adminAction(async (user) => {
+    await payables.deleteVendorPayment(idFrom(fd), reasonFrom(fd), user.id);
+    revalidatePath('/admin', 'layout');
+    return 'পরিশোধ মুছে ফেলা হয়েছে; বাকি আর ক্যাশ আগের অবস্থায় ফিরেছে';
   });
 }
 
