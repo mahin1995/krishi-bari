@@ -6,6 +6,7 @@ import { RevenueChart } from '@/components/admin/RevenueChart';
 import { monthLabel, pct, tk } from '@/lib/admin/format';
 import { requireAdmin } from '@/lib/auth/session';
 import { getCashBalance } from '@/lib/services/cash';
+import { getTotalPayable } from '@/lib/services/payables';
 import { currentMonth } from '@/lib/services/month-lock';
 import { getMonthClosing } from '@/lib/services/months';
 import { dhakaToday, getDailySeries, getExpenseBreakdown, getInventory, getSummary, getTopProducts } from '@/lib/services/reports';
@@ -31,8 +32,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const admin = await requireAdmin();
   if (admin.role === 'STAFF') redirect('/admin/orders');
   const { range, from, to } = resolveRange(await searchParams);
-  const [summary, top, series, expenses, inventory, cash] = await Promise.all([
-    getSummary(from, to), getTopProducts(from, to), getDailySeries(from, to), getExpenseBreakdown(from, to), getInventory(), getCashBalance(),
+  const [summary, top, series, expenses, inventory, cash, payable] = await Promise.all([
+    getSummary(from, to), getTopProducts(from, to), getDailySeries(from, to), getExpenseBreakdown(from, to), getInventory(), getCashBalance(), getTotalPayable(),
   ]);
   const lowStock = inventory.filter((p) => p.active && p.lowStock);
   const noCost = inventory.filter((p) => p.active && p.avgCostPrice === 0);
@@ -97,6 +98,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Kpi icon="expense" label="অন্যান্য খরচ" value={summary.expenses} />
         <Kpi icon="report" label="নিট লাভ" value={summary.netProfit} highlight />
         <Link href="/admin/cash" className="kpi-link"><Kpi icon="money" label="ক্যাশ: এখন হাতে" value={cash} hint="সব সময়ের হিসাব · ক্যাশ বই দেখুন" /></Link>
+        <Link href="/admin/payables" className="kpi-link"><Kpi icon="vendor" label="সরবরাহকারীর বাকি" value={payable} hint={payable > 0 ? 'আমাদের দিতে হবে · বিস্তারিত দেখুন' : 'কোনো বাকি নেই'} /></Link>
       </div>
       <p className="muted small">নিট বিক্রি = ডেলিভারি হওয়া অর্ডার − কুপন ছাড় + পাইকারি বিক্রি − রিফান্ড। নিট লাভ = নিট বিক্রি − বিক্রিত পণ্যের খরচ − উৎপাদন খরচ সমন্বয় − নষ্ট মাল − অন্যান্য খরচ ({from} → {to})।</p>
 

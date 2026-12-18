@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/admin/PageHeader';
 import { deletePurchaseAction, recordPurchaseAction } from '@/app/admin/actions';
 import { ActionForm, SubmitButton } from '@/components/admin/ActionForm';
 import { PurchaseItems } from '@/components/admin/PurchaseItems';
+import { PurchasePaidField } from '@/components/admin/PurchasePaidField';
 import { DeletedNote, ShowDeletedToggle, SoftDeleteForm } from '@/components/admin/SoftDelete';
 import { StockHelp } from '@/components/admin/StockHelp';
 import { tk } from '@/lib/admin/format';
@@ -39,7 +40,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
             <label className="wide">নোট<input name="note" maxLength={500} /></label>
           </div>
           <PurchaseItems products={products.map((p) => ({ id: p.id, name: p.name, avgCostPrice: p.avgCostPrice }))} />
-          <p className="muted">সংরক্ষণ করলে পরিমাণটা স্টকে যোগ হবে আর প্রতিটি পণ্যের গড় ক্রয়মূল্য নতুন করে হিসাব হবে।</p>
+          <PurchasePaidField />
+          <p className="muted">সংরক্ষণ করলে পরিমাণটা স্টকে যোগ হবে আর প্রতিটি পণ্যের গড় ক্রয়মূল্য নতুন করে হিসাব হবে। যা দিলেন শুধু সেটাই ক্যাশ থেকে বাদ যাবে; বাকিটা <Link href="/admin/payables">সরবরাহকারীর বাকি</Link>-তে উঠবে।</p>
           <SubmitButton>ক্রয় সংরক্ষণ করুন</SubmitButton>
         </ActionForm>
       )}
@@ -49,12 +51,14 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>তারিখ</th><th>সরবরাহকারী</th><th>পণ্য (পরিমাণ @ দাম)</th><th className="num">মোট</th><th>নোট</th><th>লিখেছেন</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>তারিখ</th><th>সরবরাহকারী</th><th>পণ্য (পরিমাণ @ দাম)</th><th className="num">মোট</th><th>টাকা</th><th>নোট</th><th>লিখেছেন</th><th></th></tr></thead>
           <tbody>
-            {purchases.length === 0 && <tr><td colSpan={8} className="muted">এখনো কোনো ক্রয় নেই।</td></tr>}
+            {purchases.length === 0 && <tr><td colSpan={9} className="muted">এখনো কোনো ক্রয় নেই।</td></tr>}
             {purchases.map((p) => (
               <tr key={p.id} className={p.deleted ? 'deleted' : undefined}>
-                <td>#{p.id}</td><td>{p.date}</td><td>{p.vendor}</td><td className="wrap">{p.items}</td><td className="num">{tk(p.total)}</td>
+                <td>#{p.id}</td><td>{p.date}</td><td><Link href={`/admin/payables/${p.vendorId}`}>{p.vendor}</Link></td><td className="wrap">{p.items}</td><td className="num">{tk(p.total)}</td>
+                <td>{p.paid >= p.total ? <span className="badge OPEN">পরিশোধিত</span>
+                  : <span className="badge low" title={`দেওয়া ${tk(p.paid)}`}>বাকি {tk(p.total - p.paid)}</span>}</td>
                 <td className="wrap">{p.note}</td><td>{p.createdBy}</td>
                 <td>{p.deleted ? <DeletedNote reason={p.deleteReason} by={p.deletedBy} /> : <SoftDeleteForm action={deletePurchaseAction} id={p.id} />}</td>
               </tr>

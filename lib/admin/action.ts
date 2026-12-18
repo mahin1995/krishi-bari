@@ -29,6 +29,7 @@ const FIELD_LABELS: Record<string, string> = {
   packSize: 'প্যাকের মাপ', lowStockThreshold: 'স্টক কমের সতর্কসীমা', sortOrder: 'ক্রম', charge: 'চার্জ', freeDeliveryAbove: 'ফ্রি ডেলিভারির সীমা',
   role: 'ভূমিকা', phone: 'ফোন', address: 'ঠিকানা', code: 'কুপন কোড', kind: 'ধরন', value: 'ছাড়ের মান', minOrder: 'সর্বনিম্ন অর্ডার',
   maxDiscount: 'সর্বোচ্চ ছাড়', usageLimit: 'ব্যবহারের সীমা', buttonText: 'বাটনের লেখা', buttonLink: 'বাটনের লিংক', direction: 'ধরন', status: 'অবস্থা',
+  openingDue: 'আগের বাকি', paidAmount: 'এখন দেওয়া টাকা', paidMode: 'টাকা দেওয়া', method: 'কীভাবে দিলেন', purchaseId: 'কোন ক্রয়ের জন্য',
 };
 
 /**

@@ -29,6 +29,7 @@ export const NAV: NavSection[] = [
   {
     label: 'টাকার হিসাব', icon: 'money', links: [
       { href: '/admin/cash', label: 'ক্যাশ বই', icon: 'money', roles: M },
+      { href: '/admin/payables', label: 'সরবরাহকারীর বাকি', icon: 'vendor', roles: M },
       { href: '/admin/expenses', label: 'অন্যান্য খরচ', icon: 'expense', roles: M },
       { href: '/admin/reports', label: 'মাসিক রিপোর্ট ও মাস বন্ধ', icon: 'report', roles: M },
     ],

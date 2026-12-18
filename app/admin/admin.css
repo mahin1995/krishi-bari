@@ -356,3 +356,25 @@ details.table-view summary{cursor:pointer;color:var(--a-muted);font-size:13.5px;
 .next-step.done{border-color:#BFE3CA;background:linear-gradient(135deg,#F0FAF3,#fff)}
 .next-step.cancel{border-color:var(--a-line);background:#fff}
 @media (max-width:640px){.order-steps li{font-size:12px}.order-steps small{display:none}}
+
+/* ---------- Supplier dues ---------- */
+.paid-field{border:1.5px solid #E7DCCF;border-radius:14px;padding:12px 16px 14px;margin:14px 0;background:#FFFCF8}
+.paid-field legend{font-weight:700;padding:0 6px}
+.admin-root .paid-field .seg{display:inline-flex;flex-wrap:wrap;gap:0;border:1.5px solid var(--a-line);border-radius:12px;overflow:hidden;background:#fff}
+.admin-root .paid-field .seg label{display:flex;flex-direction:row;align-items:center;gap:0;margin:0;padding:9px 16px;font-weight:600;font-size:14px;cursor:pointer;color:var(--a-text)}
+.admin-root .paid-field .seg label+label{border-left:1.5px solid var(--a-line)}
+.admin-root .paid-field .seg label.on{background:var(--a-accent);color:#fff}
+.admin-root .paid-field .seg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.admin-root .paid-field .seg label:has(input:focus-visible){box-shadow:inset 0 0 0 3px rgba(142,62,43,.35)}
+.paid-field .paid-amount{max-width:260px;margin-top:12px}
+.paid-summary{margin:12px 0 0;font-size:14px;color:var(--a-muted)}
+.paid-summary strong{color:var(--a-text);font-variant-numeric:tabular-nums}
+.paid-summary .due{color:var(--a-err);font-weight:700}
+.paid-summary .clear{color:var(--a-ok);font-weight:700}
+strong.neg{color:var(--a-err)}
+.admin-root .paid-field .seg{display:inline-grid;grid-template-columns:repeat(3,auto)}
+.admin-root .paid-field .seg label{justify-content:center;text-align:center}
+@media (max-width:640px){
+  .admin-root .paid-field .seg{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+  .admin-root .paid-field .seg label{padding:9px 6px;font-size:13px}
+}

@@ -9,6 +9,7 @@ import { closeDb, db, getDatabaseUrl } from '@/lib/db';
 import { addExpense, deleteExpense } from '@/lib/services/catalog-admin';
 import { adjustStock, deletePurchase, recordPurchase } from '@/lib/services/inventory';
 import { addCashEntry, getCashBalance, getCashBook } from '@/lib/services/cash';
+import { deleteVendorPayment, getPayables, getVendorLedger, recordVendorPayment } from '@/lib/services/payables';
 import { createRefund, deleteRefund } from '@/lib/services/refunds';
 import { deleteDamage, recordDamage, recordWholesale } from '@/lib/services/stock-out';
 import { currentMonth, monthBounds } from '@/lib/services/month-lock';
@@ -25,7 +26,7 @@ const rejects = async (p: Promise<unknown>, re: RegExp) => assert.rejects(p, (e:
 
 async function main() {
   assert.match(getDatabaseUrl(), /@(localhost|127\.0\.0\.1)/, 'test must run against a local database');
-  await db.query(`TRUNCATE orders, order_items, purchases, purchase_items, stock_movements, vendors, expenses, production_entries, production_costs, month_closings, month_production_costs, refunds, refund_items, stock_damages, wholesale_sales, wholesale_sale_items, cash_entries, promos, coupons RESTART IDENTITY CASCADE`);
+  await db.query(`TRUNCATE orders, order_items, purchases, purchase_items, stock_movements, vendors, expenses, production_entries, production_costs, month_closings, month_production_costs, refunds, refund_items, stock_damages, wholesale_sales, wholesale_sale_items, cash_entries, vendor_payments, promos, coupons RESTART IDENTITY CASCADE`);
   await db.query(`UPDATE products SET stock_qty = 0, avg_cost_price = 0`);
   const [vendor] = await db.query<{ id: number }>(`INSERT INTO vendors (name) VALUES ('Test vendor') RETURNING id`);
   const oil = await pid('oil'), dal = await pid('dal');
@@ -256,6 +257,37 @@ async function main() {
       GROUP BY p.id HAVING p.stock_qty <> COALESCE(SUM(m.qty), 0)`);
   assert.equal(drift2.length, 0, `stock_movements drift: ${JSON.stringify(drift2)}`);
   console.log('✔ ledger still equals stock after deletes, production and adjustments');
+
+  // ------------------------------------------------------------ v4: supplier dues
+  const [supplier] = await db.query<{ id: number }>(`INSERT INTO vendors (name, opening_due) VALUES ('বাকির সরবরাহকারী', 200) RETURNING id`);
+  const dueOf = async () => (await getPayables()).find((p) => p.vendorId === supplier.id)!.due;
+  assert.equal(await dueOf(), 200);
+  const cash0 = await getCashBalance();
+  const creditBill = await recordPurchase({ vendorId: supplier.id, purchaseDate: today, note: null, lines: [{ productId: oil, qty: 5, buyingPrice: 200 }], paidAmount: 400 }, owner);
+  assert.deepEqual([await dueOf(), await getCashBalance()], [800, cash0 - 400]);
+  await rejects(recordPurchase({ vendorId: supplier.id, purchaseDate: today, note: null, lines: [{ productId: oil, qty: 1, buyingPrice: 100 }], paidAmount: 101 }, owner), /বিলের মোট/);
+  console.log('✔ purchase of 1000 with 400 paid: due 200 + 600 = 800, cash −400 only');
+
+  const pay = await recordVendorPayment({ vendorId: supplier.id, date: today, amount: 500, method: 'BANK', purchaseId: creditBill, note: null }, owner);
+  assert.deepEqual([pay.due, await dueOf(), await getCashBalance()], [300, 300, cash0 - 900]);
+  const advance = await recordVendorPayment({ vendorId: supplier.id, date: today, amount: 350, method: 'CASH', purchaseId: null, note: null }, owner);
+  assert.equal(advance.due, -50);
+  await rejects(recordVendorPayment({ vendorId: supplier.id, date: today, amount: 1, method: 'CASH', purchaseId: pId, note: null }, owner), /এই সরবরাহকারীর নয়|মুছে ফেলা/);
+  await deleteVendorPayment(advance.id, 'ভুল', owner);
+  await rejects(deleteVendorPayment(advance.id, 'আবার', owner), /আগেই মুছে ফেলা/);
+  assert.deepEqual([await dueOf(), await getCashBalance()], [300, cash0 - 900]);
+  const ledger = (await getVendorLedger(supplier.id))!;
+  assert.deepEqual([ledger.purchased, ledger.paid, ledger.due, ledger.entries.at(-1)!.deleted], [1000, 900, 300, true]);
+  const book2 = await getCashBook(currentMonth());
+  assert.ok(book2.entries.some((e) => e.kind === 'VENDOR_PAYMENT' && e.amount === -500));
+  console.log('✔ payments: 500 by bank → due 300, cash −500; overpaying shows an advance; deleting restores due and cash');
+
+  await closeMonth(prev, owner);
+  await rejects(recordVendorPayment({ vendorId: supplier.id, date: day, amount: 10, method: 'CASH', purchaseId: null, note: null }, owner), /বন্ধ করা হয়েছে/);
+  await reopenMonth(prev, owner);
+  const [badPaid] = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM purchases WHERE paid_amount > total_amount OR paid_amount < 0');
+  assert.equal(badPaid.n, 0);
+  console.log('✔ a closed month refuses supplier payments; paid amounts stay within each bill');
   console.log('\nAll business-logic checks passed.');
 }
 
